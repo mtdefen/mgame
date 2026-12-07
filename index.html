@@ -134,6 +134,15 @@ table.sl td:first-child{border-right:2px solid var(--ink);text-align:center}
 textarea{font:inherit;padding:10px;border:2px solid var(--line);border-radius:10px;width:100%;min-height:90px}
 .ucheck{display:inline-flex;align-items:center;gap:4px;background:#fff;border:2px solid var(--line);border-radius:99px;padding:4px 10px;font-size:15px;cursor:pointer}
 .ucheck input{width:18px;height:18px}
+.tbanner{background:repeating-linear-gradient(45deg,#ffd166,#ffd166 14px,#ffe29a 14px,#ffe29a 28px);padding:8px 14px;display:flex;gap:10px;align-items:center;font-weight:800;flex-wrap:wrap;height:48px}
+.tsplit{display:grid;grid-template-columns:minmax(0,1fr) 460px;height:calc(100vh - 48px)}
+.tsplit>#hostroot{overflow:auto}
+.tside{border-left:5px solid #ffd166;background:var(--bg);display:flex;flex-direction:column}
+.tlabel{background:#fff3c4;padding:4px 10px;font-weight:800;font-size:14px}
+.tside iframe{flex:1;width:100%;border:0}
+#tview{display:none}
+@media(max-width:1100px){.tsplit{grid-template-columns:1fr}.tsplit.show-s>#hostroot{display:none}.tsplit:not(.show-s)>.tside{display:none}#tview{display:inline-block}}
+.tstans{margin-top:8px;font-size:14px;color:#a07a00;background:#fff7d6;border-radius:8px;padding:4px 8px;display:inline-block}
 </style>
 </head>
 <body>
@@ -156,6 +165,10 @@ const db = firebase.database();
 let timeOffset = 0;
 db.ref('.info/serverTimeOffset').on('value', s => timeOffset = s.val() || 0);
 const now = () => Date.now() + timeOffset;
+const IS_TST = new URLSearchParams(location.search).get('tst') === '1';
+const _mkStore = (st, p) => ({ getItem: k => st.getItem(p + k), setItem: (k, v) => st.setItem(p + k, v), removeItem: k => st.removeItem(p + k) });
+const LS = (() => { try { return IS_TST ? _mkStore(window.localStorage, 'tst_') : window.localStorage; } catch (e){ const m = {}; return { getItem: k => m[k] ?? null, setItem: (k, v) => m[k] = String(v), removeItem: k => delete m[k] }; } })();
+const SS = (() => { try { return IS_TST ? _mkStore(window.sessionStorage, 'tst_') : window.sessionStorage; } catch (e){ const m = {}; return { getItem: k => m[k] ?? null, setItem: (k, v) => m[k] = String(v), removeItem: k => delete m[k] }; } })();
 
 /* ---------- 공용 도구 ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -174,7 +187,7 @@ const DIE = ['','⚀','⚁','⚂','⚃','⚄','⚅'];
 const MEDAL = ['🥇','🥈','🥉'];
 
 /* ---------- 상태 ---------- */
-const DEV = (() => { try { let d = localStorage.getItem('mm_dev'); if (!d){ d = Math.random().toString(36).slice(2, 10); localStorage.setItem('mm_dev', d); } return d; } catch (e){ return Math.random().toString(36).slice(2, 10); } })();
+const DEV = (() => { try { let d = LS.getItem('mm_dev'); if (!d){ d = Math.random().toString(36).slice(2, 10); LS.setItem('mm_dev', d); } return d; } catch (e){ return Math.random().toString(36).slice(2, 10); } })();
 const TEACHER_NAME = '선생님', TEACHER_NUM = '0000';
 const isPrimary = () => S.role === 'host' && S.R?.meta?.primary === DEV;
 const S = { role: null, code: null, pid: null, R: null, viewKey: null, finishing: null, allAt: 0, aiPending: false, unsub: null };
@@ -335,14 +348,14 @@ defGame({
   pairInit: (a, b, set, r) => ({ cur: 0, turn: r() < .5 ? a : b, log: [] }),
   status: (st, set) => `${st.cur} / ${set.N} · ${st.winner ? '' : nm(st.turn) + ' 차례'}`,
   aiTurn: st => st.turn === 'AI',
-  aiMove(key, set){
+  aiMove(key, set, who = 'AI'){
     pairTx(key, st => {
-      if (st.winner || st.turn !== 'AI') return;
+      if (st.winner || st.turn !== who) return;
       const K = set.K, N = set.N, left = N - st.cur;
       let c = ((N - 1 - st.cur) % (K + 1) + (K + 1)) % (K + 1);
       if (c < 1 || c > K || Math.random() > 0.75) c = 1 + Math.floor(Math.random() * Math.min(K, left));
       c = Math.min(c, left);
-      return move31(st, 'AI', c, set);
+      return move31(st, who, c, set);
     });
   },
   view(el, c, st, key, first){
@@ -458,11 +471,11 @@ defGame({
   pairInit: (a, b, set, r) => ({ sc: { [a]: 0, [b]: 0 }, tp: 0, turn: r() < .5 ? a : b, last: { d: 0, p: '' } }),
   status: (st) => `${st.an} ${st.sc[st.a]} : ${st.sc[st.b]} ${st.bn}`,
   aiTurn: st => st.turn === 'AI',
-  aiMove(key, set){
+  aiMove(key, set, who = 'AI'){
     pairTx(key, st => {
-      if (st.winner || st.turn !== 'AI') return;
-      if (st.tp >= 20 || st.sc.AI + st.tp >= set.T) return pigHold(st, 'AI', set);
-      return pigRoll(st, 'AI', set);
+      if (st.winner || st.turn !== who) return;
+      if (st.tp >= 20 || st.sc[who] + st.tp >= set.T) return pigHold(st, who, set);
+      return pigRoll(st, who, set);
     });
   },
   view(el, c, st, key){
@@ -536,16 +549,16 @@ defGame({
   },
   status: (st) => { const h = p => (st.shots?.[p] || []).filter(s => s.h).length; return st.turn ? `명중 ${st.an} ${h(st.a)} : ${h(st.b)} ${st.bn}` : '배 배치 중'; },
   aiTurn: st => st.turn === 'AI',
-  aiMove(key, set){
+  aiMove(key, set, who = 'AI'){
     const R = +set.R;
     pairTx(key, st => {
-      if (st.winner || st.turn !== 'AI') return;
-      const tried = new Set((st.shots?.AI || []).map(s => s.x + ',' + s.y));
+      if (st.winner || st.turn !== who) return;
+      const tried = new Set((st.shots?.[who] || []).map(s => s.x + ',' + s.y));
       const cand = [];
-      (st.shots?.AI || []).filter(s => s.h).forEach(s => [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => { const x = s.x + dx, y = s.y + dy; if (Math.abs(x) <= R && Math.abs(y) <= R && !tried.has(x + ',' + y)) cand.push([x, y]); }));
+      (st.shots?.[who] || []).filter(s => s.h).forEach(s => [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => { const x = s.x + dx, y = s.y + dy; if (Math.abs(x) <= R && Math.abs(y) <= R && !tried.has(x + ',' + y)) cand.push([x, y]); }));
       if (!cand.length) for (let x = -R; x <= R; x++) for (let y = -R; y <= R; y++) if (!tried.has(x + ',' + y)) cand.push([x, y]);
       const [x, y] = cand[Math.floor(Math.random() * cand.length)];
-      return bsFire(st, 'AI', x, y);
+      return bsFire(st, who, x, y);
     });
   },
   view(el, c, st, key, first){
@@ -664,8 +677,8 @@ defGame({
   playerView(el, c, first){
     const secret = +atob(c.data.s).slice(1);
     const lsKey = `mm6_${S.code}_${c.g.rk}_${S.pid}`;
-    let st; try { st = JSON.parse(localStorage.getItem(lsKey)) || { log: [], q: 0, w: 0 }; } catch (e){ st = { log: [], q: 0, w: 0 }; }
-    const save = () => { try { localStorage.setItem(lsKey, JSON.stringify(st)); } catch (e){} };
+    let st; try { st = JSON.parse(LS.getItem(lsKey)) || { log: [], q: 0, w: 0 }; } catch (e){ st = { log: [], q: 0, w: 0 }; }
+    const save = () => { try { LS.setItem(lsKey, JSON.stringify(st)); } catch (e){} };
     if (c.myAns){ el.innerHTML = `<div class="card center"><div class="big ok">🎉 정답! ${secret}</div><p>질문 ${c.myAns.q}개${c.myAns.w ? ', 틀린 추측 ' + c.myAns.w + '번' : ''}로 찾았어요.</p></div>`; return; }
     if (!first) return;
     el.innerHTML = `<div class="card"><div class="center muted">1부터 ${c.set.mx}까지의 자연수 중 하나예요</div>
@@ -949,7 +962,7 @@ defGame({
   },
   playerView(el, c, first){
     const d = c.data, lsKey = `mm12_${S.code}_${c.g.rk}_${S.pid}`;
-    let st; try { st = JSON.parse(localStorage.getItem(lsKey)) || { m: [], w: 0 }; } catch (e){ st = { m: [], w: 0 }; }
+    let st; try { st = JSON.parse(LS.getItem(lsKey)) || { m: [], w: 0 }; } catch (e){ st = { m: [], w: 0 }; }
     const board = shuffle(d.pool, rng(hashStr(S.pid) ^ c.g.seed)); board.splice(12, 0, 0);
     const called = d.calls.slice(0, d.k).map(x => x.v), cur = d.k > 0 ? d.calls[d.k - 1] : null;
     const lines = bingoLines(st.m);
@@ -960,7 +973,7 @@ defGame({
       const i = +x.dataset.i; if (st.m.includes(i) || c.myAns) return;
       if (called.includes(board[i])){ st.m.push(i); }
       else { st.w++; x.classList.add('shake'); toast('아직 불리지 않은 수예요'); }
-      try { localStorage.setItem(lsKey, JSON.stringify(st)); } catch (e){}
+      try { LS.setItem(lsKey, JSON.stringify(st)); } catch (e){}
       if (bingoLines(st.m) >= c.set.need && !c.myAns) submitAns({ w: st.w });
       setTimeout(() => render(true), 250);
     });
@@ -1490,7 +1503,7 @@ defGame({
     if (d.rv) body = `<div class="center" style="margin-top:14px">${my ? (my.ok ? '<div class="big ok">✅ 정답!</div>' : `<div class="big bad">❌ 아쉬워요</div><div>내 답: ${esc(my.v)}</div>`) : '<div class="big bad">⏰ 시간 초과</div>'}
       <div class="big" style="margin-top:8px">정답: ${q.at}</div>${q.ex ? `<div style="margin-top:6px">💡 ${q.ex}</div>` : ''}<p class="muted">다음 문제를 기다려요</p></div>`;
     else if (my) body = `<div class="center" style="margin-top:14px"><div class="big">제출했어요: ${esc(my.v)}</div><p class="muted">정답 공개를 기다려요</p></div>`;
-    else body = ansInputHTML();
+    else body = ansInputHTML() + (IS_TST ? `<div class="center"><span class="tstans">🧪 테스트용 정답: ${q.at}</span></div>` : '');
     el.innerHTML = `<div class="center muted">문제 ${d.i + 1} / ${d.qs.length} · ${unitName(q.u)} <span class="timer" id="pqt"></span></div><div class="card" style="margin-top:8px"><div class="qtext">${q.q}</div>${body}</div>`;
     if (!d.rv && !my) bindAnsInput(el, v => roomRef(`answers/r${c.g.rk}/${S.pid}/q${d.i}`).set({ v, ok: checkAns(v, q), t: now() }));
     this.playerTick(el, c);
@@ -1520,7 +1533,7 @@ defGame({
       return;
     }
     const q = Z.qs[k];
-    el.innerHTML = `<div class="center muted">${k + 1} / ${N} 문제 · ${unitName(q.u)} · 맞힘 ${a.ok || 0}</div><div class="card" style="margin-top:8px"><div class="qtext">${q.q}</div>${ansInputHTML()}</div>`;
+    el.innerHTML = `<div class="center muted">${k + 1} / ${N} 문제 · ${unitName(q.u)} · 맞힘 ${a.ok || 0}</div><div class="card" style="margin-top:8px"><div class="qtext">${q.q}</div>${ansInputHTML()}${IS_TST ? `<div class="center"><span class="tstans">🧪 테스트용 정답: ${q.at}</span></div>` : ''}</div>`;
     bindAnsInput(el, v => {
       const ok = checkAns(v, q); Z.fb = { k, ok, v, q };
       roomRef(`answers/r${rk}/${S.pid}`).update({ [`items/q${k}`]: { v, ok, u: q.u }, n: k + 1, ok: (a.ok || 0) + (ok ? 1 : 0), N, done: k + 1 >= N, t: now() });
@@ -1551,6 +1564,93 @@ defGame({
     $('#exp', el).onclick = () => quizExport(c);
   }
 });
+
+/* =========================================================
+   🧪 혼자 테스트하기 — 가상 학생(봇)
+   ========================================================= */
+const isBot = pid => !!S.R?.players?.[pid]?.bot;
+const bAns = (c, pid, obj) => roomRef(`answers/r${c.g.rk}/${pid}`).set({ ...obj, t: now() });
+function due(st, tag, minS, maxS){
+  if (st.at[tag] === undefined) st.at[tag] = now() + (minS + Math.random() * Math.max(0, maxS - minS)) * 1000;
+  if (now() >= st.at[tag] && !st.at[tag + '!']){ st.at[tag + '!'] = 1; return true; }
+  return false;
+}
+const rpick = arr => arr[Math.floor(Math.random() * arr.length)];
+function wrongAns(q){
+  if (q.txt) return '모르겠어요';
+  const a = q.a, cands = [a + 1, a - 1, -a, a * 2, a + 10].filter(v => Math.abs(v - a) > 1e-9);
+  const v = rpick(cands); const s = Number.isInteger(v) ? String(v) : String(+v.toFixed(2));
+  return (s.startsWith('-') ? '−' + s.slice(1) : s) + (q.pi ? 'π' : '');
+}
+const BOTS = {
+  race(c, pid, st){ if (c.data.ph === 'pick' && due(st, 'p', 1, 5)) bAns(c, pid, { h: rpick([7, 7, 6, 8, 6, 8, 5, 9, 4, 10, 3, 11, 2, 12]) }); },
+  bet(c, pid, st){
+    if (c.data.ph !== 'pick' || !due(st, 'p', 1, 5)) return;
+    const ch = {}; SUMS.forEach(s => ch['h' + s] = 0);
+    for (let i = 0; i < 10; i++) ch['h' + rpick([7, 7, 7, 6, 6, 8, 8, 5, 9, 4, 10, 2, 12])]++;
+    bAns(c, pid, { c: ch });
+  },
+  make24(c, pid, st){ if (!c.ans[pid] && st.skill > 0.5 && due(st, 's', 8, 45)) bAns(c, pid, { e: c.data.sol.replace(/([+−×÷()])/g, ' $1 ').replace(/\s+/g, ' ').trim() }); },
+  who(c, pid, st){ if (!c.ans[pid] && st.skill > 0.3 && due(st, 's', 15, 70)){ const q = ri(Math.random, 5, 12), w = ri(Math.random, 0, 2); bAns(c, pid, { q, w, cost: q + 2 * w }); } },
+  avg23(c, pid, st){ if (due(st, 's', 2, 15)) bAns(c, pid, { v: Math.min(+c.set.mx, Math.round(Math.random() * 50 + (Math.random() < .25 ? 30 : 0))) }); },
+  lowuniq(c, pid, st){ if (due(st, 's', 2, 12)) bAns(c, pid, { v: Math.min(+c.set.mx, 1 + Math.floor(Math.random() ** 2 * 8)) }); },
+  pigall(c, pid, st){
+    const d = c.data, rolls = d.rolls || [], a = c.ans[pid];
+    if (a && a.turn === d.turn) return;
+    if (!rolls.includes(1) && !d.endAll && rolls.length && sum(rolls) >= (st.th = st.th || 8 + Math.floor(st.skill * 18))) bAns(c, pid, { turn: d.turn, at: rolls.length });
+  },
+  est(c, pid, st){ if (due(st, 's', 3, 12)){ const a = c.data.ans; bAns(c, pid, { v: Math.max(0, Math.round(a * (1 + (Math.random() - 0.5) * 0.7 * (1.3 - st.skill)))) }); } },
+  bingo(c, pid, st){ if (!c.ans[pid] && c.data.k >= 9 + Math.floor((1 - st.skill) * 12) && due(st, 'b', 1, 6)) bAns(c, pid, { w: ri(Math.random, 0, 2) }); },
+  graph(c, pid, st){ if (due(st, 's', 2, 10)) bAns(c, pid, { c: Math.random() < st.skill ? c.data.right : ri(Math.random, 0, 3) }); },
+  stack(c, pid, st){ if (due(st, 's', 4, 20)){ const a = c.data.ans; bAns(c, pid, { v: Math.random() < st.skill ? a : a + rpick([-2, -1, 1, 2]) }); } },
+  clap(c, pid, st){
+    const n = +c.set.n; if (c.ans[pid] || clapIdx(c) < n || !due(st, 'c', 0.3, 2)) return;
+    const f = CLAP_RULES[c.set.rule][1]; let should = 0; for (let k = 1; k <= n; k++) if (f(k)) should++;
+    const miss = Math.min(should, ri(Math.random, 0, Math.round(4 * (1 - st.skill)))), bad = ri(Math.random, 0, Math.round(3 * (1 - st.skill)));
+    bAns(c, pid, { ok: should - miss, bad, miss, sc: n - bad - miss });
+  },
+  quiz(c, pid, st){
+    const d = c.data;
+    if (d.mode === 'all'){
+      if (d.rv || c.ans[pid]?.['q' + d.i]) return;
+      if (!due(st, 'q' + d.i, 2, Math.max(3, Math.min(18, +c.set.qtime - 3)))) return;
+      const q = d.qs[d.i], ok = Math.random() < st.skill;
+      roomRef(`answers/r${c.g.rk}/${pid}/q${d.i}`).set({ v: ok ? q.at : wrongAns(q), ok, t: now() });
+      return;
+    }
+    const N = d.cq ? d.cq.length : +c.set.n, a = c.ans[pid] || {}, k = a.n || 0;
+    if (k >= N || !due(st, 'k' + k, 3, 10)) return;
+    const ok = Math.random() < st.skill, units = (c.set.units && c.set.units.length) ? c.set.units : ['custom'];
+    roomRef(`answers/r${c.g.rk}/${pid}`).update({ [`items/q${k}`]: { v: ok ? '정답' : '오답', ok, u: d.cq ? 'custom' : rpick(units) }, n: k + 1, ok: (a.ok || 0) + (ok ? 1 : 0), N, done: k + 1 >= N, t: now() });
+  }
+};
+function botTick(c){
+  if (!S.R?.meta?.test) return;
+  const bots = allPlayers().filter(p => p.bot);
+  if (!bots.length) return;
+  S._bs = S._bs || {}; S._bp = S._bp || {};
+  if (c.def.type === 'pair'){
+    for (const [key, st] of Object.entries(c.pairs)){
+      if (st.winner) continue;
+      if (c.g.id === 'bs'){
+        for (const p of [st.a, st.b]) if (isBot(p) && !st.ready?.[p] && !S._bp['rd' + key + p]){
+          S._bp['rd' + key + p] = 1;
+          pairTx(key, s => { s.ships = s.ships || {}; s.ready = s.ready || {}; s.ships[p] = placeShips(+c.set.R, Math.random); s.ready[p] = true; if (s.ready[s.a] && s.ready[s.b] && !s.turn) s.turn = s.a; return s; });
+        }
+      }
+      const who = st.turn;
+      const drive = (who && isBot(who)) || (who === 'AI' && isBot(st.a));
+      if (drive && (!S._bp[key] || now() > S._bp[key])){ S._bp[key] = now() + 900 + Math.random() * 900; c.def.aiMove(key, c.set, who); }
+    }
+    return;
+  }
+  const f = BOTS[c.g.id]; if (!f) return;
+  bots.forEach(b => {
+    const k = c.g.rk + ':' + b.pid;
+    const st = S._bs[k] = S._bs[k] || { skill: 0.35 + 0.55 * Math.random(), at: {} };
+    f(c, b.pid, st);
+  });
+}
 
 GAMES.sort((a, b) => a.no - b.no);
 
@@ -1611,6 +1711,7 @@ function hostTick(){
   if (c.def.hostTickView) c.def.hostTickView($('#gbody'), c);
   updateTimers();
   if (!isPrimary()) return;
+  botTick(c);
   if (c.def.hostTick) c.def.hostTick(c);
   if (!c.def.noTimer && (!c.def.useTimer || c.def.useTimer(c)) && c.set.time && now() > c.g.startAt + c.set.time * 1000 + 300) { finishRound(); return; }
   let done = false;
@@ -1682,7 +1783,7 @@ function renderHome(msg){
   jc.oninput = () => { jc.value = jc.value.replace(/\D/g, '').slice(0, 4); loadTeams(); };
   jn.oninput = loadTeams;
   loadTeams();
-  try { const last = JSON.parse(localStorage.getItem('mm_me') || '{}'); if (last.name) jn.value = last.name; if (last.num) $('#jnum').value = last.num; } catch (e){}
+  try { const last = JSON.parse(LS.getItem('mm_me') || '{}'); if (last.name) jn.value = last.name; if (last.num) $('#jnum').value = last.num; } catch (e){}
   const go = async () => {
     const code = jc.value, name = jn.value.trim(), num = $('#jnum').value.trim();
     if (name === TEACHER_NAME){
@@ -1704,17 +1805,28 @@ function renderHome(msg){
   $$('#jc, #jn, #jnum').forEach(i => i.onkeydown = e => { if (e.key === 'Enter') go(); });
 }
 function askNewRoom(){
-  const m = modal(`<h2>🧑‍🏫 새 방 만들기</h2><p class="muted">모둠 점수를 함께 볼지 골라 주세요.</p>
-    <div class="row"><select id="tm" class="grow"><option value="0">모둠 없음 (개인전)</option>${[2, 3, 4, 5, 6, 7, 8].map(n => `<option value="${n}">${n}모둠</option>`).join('')}</select><button class="blue bigbtn" id="mk">방 만들기</button></div>`);
+  const teamSel = id => `<select id="${id}" class="grow"><option value="0">모둠 없음 (개인전)</option>${[2, 3, 4, 5, 6, 7, 8].map(n => `<option value="${n}">${n}모둠</option>`).join('')}</select>`;
+  const m = modal(`<h2>🧑‍🏫 선생님</h2>
+    <div class="card" style="box-shadow:none;border:2px solid var(--line)"><h3>🏫 수업 방 만들기</h3><p class="muted">학생들이 방 번호로 들어와 함께 게임해요.</p>
+      <div class="row">${teamSel('tm')}<button class="blue bigbtn" id="mk">방 만들기</button></div></div>
+    <div class="card" style="box-shadow:none;border:2px dashed #e0b000;margin-top:12px;background:#fffbea"><h3>🧪 혼자 테스트하기</h3><p class="muted">왼쪽은 선생님 화면, 오른쪽은 학생 화면으로 혼자 게임을 미리 해 봐요. 학생은 들어올 수 없고, 끝내면 기록이 지워져요.</p>
+      <div class="row"><span>가상 학생</span><select id="nb">${Array.from({ length: 11 }, (_, i) => `<option value="${i}" ${i === 3 ? 'selected' : ''}>${i}명</option>`).join('')}</select>${teamSel('tm2')}<button class="bigbtn" style="background:#e0a800" id="mkt">테스트 시작</button></div></div>`);
   $('#mk', m).onclick = () => { const t = +$('#tm', m).value; m.remove(); createRoom(t); };
+  $('#mkt', m).onclick = () => { const t = +$('#tm2', m).value, n = +$('#nb', m).value; m.remove(); createRoom(t, { test: true, bots: n }); };
 }
 
-async function createRoom(teams){
+async function createRoom(teams, opt = {}){
   for (let t = 0; t < 30; t++){
     const code = String(1000 + Math.floor(Math.random() * 9000));
     const m = (await db.ref(`rooms/${code}/meta`).get()).val();
     if (!m || now() - (m.created || 0) > 12 * 3600e3){
-      await db.ref('rooms/' + code).set({ meta: { created: now(), teams, open: true, primary: DEV } });
+      const room = { meta: { created: now(), teams, open: true, primary: DEV } };
+      if (opt.test){
+        room.meta.test = true; room.meta.bots = opt.bots || 0; room.players = {};
+        for (let i = 1; i <= (opt.bots || 0); i++){ const k = db.ref('rooms/' + code + '/players').push().key; room.players[k] = { name: `🤖 가상${i}`, num: '', team: teams ? ((i - 1) % teams) + 1 : 0, score: 0, joined: now() + i, online: true, bot: true }; }
+      }
+      await db.ref('rooms/' + code).set(room);
+      if (opt.test) db.ref('rooms/' + code).onDisconnect().remove();
       enterHost(code); return;
     }
   }
@@ -1734,9 +1846,9 @@ function startPlayer(code, pid){
   setSess({ role: 'player', code, pid }); armBack(); listenRoom(code);
 }
 /* ---------- 뒤로가기 경고 · 새로고침 재입장 ---------- */
-function getSess(){ try { return JSON.parse(sessionStorage.getItem('mm_sess')); } catch (e){ return null; } }
-function setSess(o){ try { o ? sessionStorage.setItem('mm_sess', JSON.stringify(o)) : sessionStorage.removeItem('mm_sess'); } catch (e){} }
-function armBack(){ if (S._armed) return; try { history.pushState({ mm: 1 }, ''); } catch (e){} S._armed = true; }
+function getSess(){ try { return JSON.parse(SS.getItem('mm_sess')); } catch (e){ return null; } }
+function setSess(o){ try { o ? SS.setItem('mm_sess', JSON.stringify(o)) : SS.removeItem('mm_sess'); } catch (e){} }
+function armBack(){ if (IS_TST || S._armed) return; try { history.pushState({ mm: 1 }, ''); } catch (e){} S._armed = true; }
 window.addEventListener('popstate', () => {
   if (!S.role) return;
   S._armed = false;
@@ -1750,8 +1862,9 @@ window.addEventListener('popstate', () => {
   $('#leave', m).onclick = () => { m.remove(); leaveRoom(); };
   setTimeout(() => $('#stay', m)?.focus(), 50);
 });
-window.addEventListener('beforeunload', e => { if (S.role){ e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (S.role && !IS_TST){ e.preventDefault(); e.returnValue = ''; } });
 function leaveRoom(msg, roomGone){
+  if (!roomGone && S.role === 'host' && S.R?.meta?.test && S.code) db.ref('rooms/' + S.code).remove();
   if (!roomGone && S.role === 'player' && S.code && S.pid) db.ref(`rooms/${S.code}/players/${S.pid}/online`).set(false);
   if (S.unsub) S.unsub(); S.unsub = null; setSess(null); S._armed = false; S.R = null; renderHome(msg);
 }
@@ -1760,13 +1873,14 @@ async function joinRoom(code, name, num, team){
   const m = (await db.ref(`rooms/${code}/meta`).get()).val();
   if (!m || !m.open) throw new Error('방을 찾을 수 없어요. 번호를 확인해 주세요.');
   if (name === TEACHER_NAME) throw new Error('선생님 번호가 틀렸어요');
+  if (m.test && !IS_TST) throw new Error('들어갈 수 없는 방이에요 (선생님 테스트 방)');
   const pref = db.ref(`rooms/${code}/players`);
-  let pid = localStorage.getItem('mm_pid_' + code), ex = null;
+  let pid = LS.getItem('mm_pid_' + code), ex = null;
   if (pid){ ex = (await pref.child(pid).get()).val(); if (!ex || ex.kicked) pid = null; }
   if (!pid){ pid = pref.push().key; await pref.child(pid).set({ name, num, team, score: 0, joined: now(), online: true }); }
   else await pref.child(pid).update({ name, num, team, online: true });
-  localStorage.setItem('mm_pid_' + code, pid);
-  localStorage.setItem('mm_me', JSON.stringify({ name, num }));
+  LS.setItem('mm_pid_' + code, pid);
+  LS.setItem('mm_me', JSON.stringify({ name, num }));
   startPlayer(code, pid);
 }
 
@@ -1803,12 +1917,19 @@ function renderHost(force){
   if (!R || !R.meta){ leaveRoom('방이 닫혔어요.', true); return; }
   const c = ctx();
   if (!$('#hostroot')){
-    app.innerHTML = `<div id="hostroot"><div class="topbar">
+    const hostHTML = `<div id="hostroot"><div class="topbar">
       <div class="code" id="hc"></div><div class="col" style="gap:0"><b>방 번호</b><span class="link" id="hl"></span></div>
       <span class="stat" style="background:transparent;color:#fff;border-color:#555a75" id="hcnt"></span>
       <div class="grow"></div>
       <span class="stat" style="background:transparent;color:#ffd166;border-color:#555a75" id="hrole"></span><button class="ghost hide" id="bprim">이 기기를 주 화면으로</button><button class="ghost" id="bqr">📱 QR</button><button class="ghost" id="blb">🏆 점수판</button><button class="ghost" id="bmg">⚙ 학생 관리</button><button class="ghost" id="bend">방 닫기</button>
     </div><div class="wrap" id="hmain"></div></div>`;
+    app.innerHTML = R.meta.test ? `<div class="tbanner">🧪 테스트 중 · 학생은 이 방에 들어올 수 없어요 · 가상 학생 ${R.meta.bots || 0}명<div class="grow"></div><button class="ghost sm" id="tview">👀 학생 화면 보기</button><button class="red sm" id="tend">테스트 끝내기</button></div>
+      <div class="tsplit" id="tsplit">${hostHTML}<div class="tside"><div class="tlabel">🙋 학생 화면 (내가 학생으로 참여)</div><iframe src="${location.pathname}?room=${S.code}&tst=1" title="학생 화면"></iframe></div></div>` : hostHTML;
+    if (R.meta.test){
+      $('#tview').onclick = () => { const t = $('#tsplit'); t.classList.toggle('show-s'); $('#tview').textContent = t.classList.contains('show-s') ? '🧑‍🏫 선생님 화면 보기' : '👀 학생 화면 보기'; };
+      $('#tend').onclick = async () => { if (!confirm('테스트를 끝낼까요? 테스트 방과 기록이 지워져요.')) return; const code = S.code; if (S.unsub) S.unsub(); S.unsub = null; await db.ref('rooms/' + code).remove(); leaveRoom(null, true); };
+      $('#bend').classList.add('hide');
+    }
     $('#bqr').onclick = () => { const m = modal(`<div class="center"><h2>방 번호 <span style="color:var(--pri)">${S.code}</span></h2><div id="qr" style="display:inline-block;padding:10px;background:#fff"></div><p>${esc(joinURL())}</p></div>`); try { new QRCode($('#qr', m), { text: joinURL(), width: 300, height: 300 }); } catch (e){} };
     $('#blb').onclick = () => modal(`<h2>🏆 점수판</h2>${leaderboardHTML()}`);
     $('#bmg').onclick = () => openManage();
@@ -1911,7 +2032,7 @@ function renderPlayer(force){
   const R = S.R;
   if (!R || !R.meta || !R.meta.open){ leaveRoom('방이 닫혔어요. 다음에 또 만나요!', true); return; }
   const meP = R.players?.[S.pid];
-  if (!meP || meP.kicked){ localStorage.removeItem('mm_pid_' + S.code); S.role = null; leaveRoom('선생님이 방에서 내보냈어요. 이름을 확인하고 다시 들어와 주세요.'); return; }
+  if (!meP || meP.kicked){ LS.removeItem('mm_pid_' + S.code); S.role = null; leaveRoom('선생님이 방에서 내보냈어요. 이름을 확인하고 다시 들어와 주세요.'); return; }
   const c = ctx();
   if (!$('#playroot')){
     app.innerHTML = `<div id="playroot"><div class="phead"><div><b id="pn"></b> <span class="muted" style="color:#ccc" id="pt"></span></div><div><span id="ps" style="font-weight:900;font-size:20px"></span> <span class="timer" data-timer style="color:#ffb703"></span></div></div><div class="pbody" id="pmain"></div></div>`;
@@ -1953,6 +2074,11 @@ function renderPlayer(force){
 
 /* 시작: 새로고침이면 같은 방으로 자동 재입장 */
 (async () => {
+  if (IS_TST){
+    const code = new URLSearchParams(location.search).get('room');
+    try { await joinRoom(code, '선생님(학생)', '', 0); } catch (e){ renderHome(String(e.message || e)); }
+    return;
+  }
   const ss = getSess();
   if (ss && ss.code){
     try {
