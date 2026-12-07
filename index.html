@@ -164,6 +164,9 @@ const DIE = ['','⚀','⚁','⚂','⚃','⚄','⚅'];
 const MEDAL = ['🥇','🥈','🥉'];
 
 /* ---------- 상태 ---------- */
+const DEV = (() => { try { let d = localStorage.getItem('mm_dev'); if (!d){ d = Math.random().toString(36).slice(2, 10); localStorage.setItem('mm_dev', d); } return d; } catch (e){ return Math.random().toString(36).slice(2, 10); } })();
+const TEACHER_NAME = '선생님', TEACHER_NUM = '0000';
+const isPrimary = () => S.role === 'host' && S.R?.meta?.primary === DEV;
 const S = { role: null, code: null, pid: null, R: null, viewKey: null, finishing: null, allAt: 0, aiPending: false, unsub: null };
 const roomRef = p => db.ref(`rooms/${S.code}${p ? '/' + p : ''}`);
 const GAMES = [], GDEF = {};
@@ -1120,8 +1123,12 @@ async function startRound(set){
   await roomRef().update(upd);
 }
 async function finishRound(){
-  const c = ctx(); if (!c.g || c.g.phase !== 'play' || S.finishing === c.g.rk) return;
-  S.finishing = c.g.rk;
+  const c0 = ctx(); if (!c0.g || c0.g.phase !== 'play' || S.finishing === c0.g.rk) return;
+  S.finishing = c0.g.rk;
+  const rk = c0.g.rk;
+  const tx = await roomRef('game').transaction(g => { if (!g) return g; if (g.phase !== 'play' || g.rk !== rk) return; g.phase = 'finishing'; return g; });
+  if (!tx || !tx.committed) return;
+  const c = ctx(); c.g = { ...c.g, phase: 'play' };
   let res;
   if (c.def.type === 'pair'){
     const pts = {}, list = [];
@@ -1140,8 +1147,10 @@ function backToLobby(){ roomRef().update({ game: null, answers: null, pairs: nul
 function hostTick(){
   if (S.role !== 'host' || !S.R) return;
   const c = ctx(); if (!c.g || c.g.phase !== 'play') return;
-  if (c.def.hostTick) c.def.hostTick(c);
   if (c.def.hostTickView) c.def.hostTickView($('#gbody'), c);
+  updateTimers();
+  if (!isPrimary()) return;
+  if (c.def.hostTick) c.def.hostTick(c);
   if (!c.def.noTimer && c.set.time && now() > c.g.startAt + c.set.time * 1000 + 300) { finishRound(); return; }
   let done = false;
   if (c.def.type === 'pair'){ const P = Object.values(c.pairs); done = P.length > 0 && P.every(p => p.winner); }
@@ -1185,40 +1194,43 @@ function render(force){
 /* ---------- 홈 ---------- */
 function renderHome(msg){
   S.role = null;
-  const saved = (() => { try { return JSON.parse(localStorage.getItem('mm_host')); } catch (e){ return null; } })();
   const qp = new URLSearchParams(location.search).get('room') || '';
   app.innerHTML = `<div class="home">
     <div class="logo">수학 <span>미니게임</span> 파티</div>
     <div class="center muted">시험 끝! 다 같이 수학 게임 한 판 🎲</div>
     ${msg ? `<div class="card center bad" style="margin-top:16px">${esc(msg)}</div>` : ''}
     <div class="card" style="margin-top:20px">
-      <h3>🙋 학생 입장</h3>
+      <h3>🙋 입장하기</h3>
       <div class="col">
         <input id="jc" inputmode="numeric" maxlength="4" placeholder="방 번호 4자리" value="${esc(qp)}" style="font-size:26px;text-align:center;letter-spacing:6px">
         <div class="row"><input id="jn" class="grow" placeholder="이름" maxlength="12"><input id="jnum" style="width:100px" placeholder="번호" maxlength="5" inputmode="numeric"></div>
         <select id="jt" class="hide"></select>
         <button class="bigbtn" id="join">입장하기</button>
       </div>
-    </div>
-    <div class="card" style="margin-top:14px">
-      <h3>🧑‍🏫 선생님</h3>
-      <div class="row"><span>모둠</span><select id="tm"><option value="0">모둠 없음 (개인전)</option>${[2, 3, 4, 5, 6, 7, 8].map(n => `<option value="${n}">${n}모둠</option>`).join('')}</select>
-      <button class="blue" id="mk">방 만들기</button></div>
-      ${saved ? `<div class="row" style="margin-top:10px"><button class="ghost" id="back">↩ 이전 방(${esc(saved.code)})으로 돌아가기</button></div>` : ''}
     </div></div>`;
-  const jc = $('#jc'), jt = $('#jt');
+  const jc = $('#jc'), jt = $('#jt'), jn = $('#jn');
+  const isTeacher = () => jn.value.trim() === TEACHER_NAME;
   const loadTeams = async () => {
-    if (jc.value.length !== 4){ jt.classList.add('hide'); return; }
+    if (jc.value.length !== 4 || isTeacher()){ jt.classList.add('hide'); return; }
     try { const m = (await db.ref(`rooms/${jc.value}/meta`).get()).val();
-      if (m && m.teams > 0){ jt.innerHTML = `<option value="">모둠 선택</option>` + Array.from({ length: m.teams }, (_, i) => `<option value="${i + 1}">${i + 1}모둠</option>`).join(''); jt.classList.remove('hide'); }
+      if (m && m.teams > 0 && !isTeacher()){ jt.innerHTML = `<option value="">모둠 선택</option>` + Array.from({ length: m.teams }, (_, i) => `<option value="${i + 1}">${i + 1}모둠</option>`).join(''); jt.classList.remove('hide'); }
       else jt.classList.add('hide');
     } catch (e){}
   };
   jc.oninput = () => { jc.value = jc.value.replace(/\D/g, '').slice(0, 4); loadTeams(); };
+  jn.oninput = loadTeams;
   loadTeams();
-  try { const last = JSON.parse(localStorage.getItem('mm_me') || '{}'); if (last.name) $('#jn').value = last.name; if (last.num) $('#jnum').value = last.num; } catch (e){}
-  $('#join').onclick = async () => {
-    const code = jc.value, name = $('#jn').value.trim(), num = $('#jnum').value.trim();
+  try { const last = JSON.parse(localStorage.getItem('mm_me') || '{}'); if (last.name) jn.value = last.name; if (last.num) $('#jnum').value = last.num; } catch (e){}
+  const go = async () => {
+    const code = jc.value, name = jn.value.trim(), num = $('#jnum').value.trim();
+    if (name === TEACHER_NAME){
+      if (num !== TEACHER_NUM){ toast('선생님 번호가 틀렸어요'); return; }
+      if (!code){ askNewRoom(); return; }
+      if (code.length !== 4){ toast('방 번호 4자리를 넣거나, 새 방을 만들려면 비워 두세요'); return; }
+      const m = (await db.ref(`rooms/${code}/meta`).get()).val();
+      if (!m || !m.open){ toast('그 번호의 방이 없어요. 새 방을 만들려면 방 번호를 비워 두세요'); return; }
+      enterHost(code); return;
+    }
     if (code.length !== 4){ toast('방 번호 4자리를 넣어 주세요'); return; }
     if (!name){ toast('이름을 넣어 주세요'); return; }
     if (!jt.classList.contains('hide') && !jt.value){ toast('모둠을 골라 주세요'); return; }
@@ -1226,11 +1238,13 @@ function renderHome(msg){
     try { await joinRoom(code, name, num, +jt.value || 0); }
     catch (e){ toast(String(e.message || e)); $('#join').disabled = false; }
   };
-  $('#mk').onclick = () => createRoom(+$('#tm').value);
-  if ($('#back')) $('#back').onclick = async () => {
-    const m = (await db.ref(`rooms/${saved.code}/meta`).get()).val();
-    if (m && m.key === saved.key) enterHost(saved.code); else { localStorage.removeItem('mm_host'); renderHome('이전 방이 없어요. 새로 만들어 주세요.'); }
-  };
+  $('#join').onclick = go;
+  $$('#jc, #jn, #jnum').forEach(i => i.onkeydown = e => { if (e.key === 'Enter') go(); });
+}
+function askNewRoom(){
+  const m = modal(`<h2>🧑‍🏫 새 방 만들기</h2><p class="muted">모둠 점수를 함께 볼지 골라 주세요.</p>
+    <div class="row"><select id="tm" class="grow"><option value="0">모둠 없음 (개인전)</option>${[2, 3, 4, 5, 6, 7, 8].map(n => `<option value="${n}">${n}모둠</option>`).join('')}</select><button class="blue bigbtn" id="mk">방 만들기</button></div>`);
+  $('#mk', m).onclick = () => { const t = +$('#tm', m).value; m.remove(); createRoom(t); };
 }
 
 async function createRoom(teams){
@@ -1238,9 +1252,7 @@ async function createRoom(teams){
     const code = String(1000 + Math.floor(Math.random() * 9000));
     const m = (await db.ref(`rooms/${code}/meta`).get()).val();
     if (!m || now() - (m.created || 0) > 12 * 3600e3){
-      const key = Math.random().toString(36).slice(2);
-      await db.ref('rooms/' + code).set({ meta: { created: now(), key, teams, open: true } });
-      localStorage.setItem('mm_host', JSON.stringify({ code, key }));
+      await db.ref('rooms/' + code).set({ meta: { created: now(), teams, open: true, primary: DEV } });
       enterHost(code); return;
     }
   }
@@ -1257,6 +1269,7 @@ function enterHost(code){ S.role = 'host'; S.code = code; S.viewKey = null; hist
 async function joinRoom(code, name, num, team){
   const m = (await db.ref(`rooms/${code}/meta`).get()).val();
   if (!m || !m.open) throw new Error('방을 찾을 수 없어요. 번호를 확인해 주세요.');
+  if (name === TEACHER_NAME) throw new Error('선생님 번호가 틀렸어요');
   const pref = db.ref(`rooms/${code}/players`);
   let pid = localStorage.getItem('mm_pid_' + code), ex = null;
   if (pid){ ex = (await pref.child(pid).get()).val(); if (!ex || ex.kicked) pid = null; }
@@ -1300,28 +1313,33 @@ function myRank(){
 function joinURL(){ return location.origin + location.pathname + '?room=' + S.code; }
 function renderHost(force){
   const R = S.R;
-  if (!R || !R.meta){ if (S.unsub) S.unsub(); localStorage.removeItem('mm_host'); renderHome('방이 닫혔어요.'); return; }
+  if (!R || !R.meta){ if (S.unsub) S.unsub(); renderHome('방이 닫혔어요.'); return; }
   const c = ctx();
   if (!$('#hostroot')){
     app.innerHTML = `<div id="hostroot"><div class="topbar">
       <div class="code" id="hc"></div><div class="col" style="gap:0"><b>방 번호</b><span class="link" id="hl"></span></div>
       <span class="stat" style="background:transparent;color:#fff;border-color:#555a75" id="hcnt"></span>
       <div class="grow"></div>
-      <button class="ghost" id="bqr">📱 QR</button><button class="ghost" id="blb">🏆 점수판</button><button class="ghost" id="bmg">⚙ 학생 관리</button><button class="ghost" id="bend">방 닫기</button>
+      <span class="stat" style="background:transparent;color:#ffd166;border-color:#555a75" id="hrole"></span><button class="ghost hide" id="bprim">이 기기를 주 화면으로</button><button class="ghost" id="bqr">📱 QR</button><button class="ghost" id="blb">🏆 점수판</button><button class="ghost" id="bmg">⚙ 학생 관리</button><button class="ghost" id="bend">방 닫기</button>
     </div><div class="wrap" id="hmain"></div></div>`;
     $('#bqr').onclick = () => { const m = modal(`<div class="center"><h2>방 번호 <span style="color:var(--pri)">${S.code}</span></h2><div id="qr" style="display:inline-block;padding:10px;background:#fff"></div><p>${esc(joinURL())}</p></div>`); try { new QRCode($('#qr', m), { text: joinURL(), width: 300, height: 300 }); } catch (e){} };
     $('#blb').onclick = () => modal(`<h2>🏆 점수판</h2>${leaderboardHTML()}`);
     $('#bmg').onclick = () => openManage();
-    $('#bend').onclick = async () => { if (!confirm('방을 닫을까요? 학생들은 모두 나가게 되고, 점수도 지워져요.')) return; localStorage.removeItem('mm_host'); if (S.unsub) S.unsub(); await roomRef().remove(); S.role = null; renderHome(); };
+    $('#bprim').onclick = () => { if (confirm('이 기기를 주 진행 화면으로 바꿀까요?\n(주사위 굴리기·시간 마감 같은 자동 진행을 이 기기가 맡아요)')) roomRef('meta/primary').set(DEV); };
+    $('#bend').onclick = async () => { if (!confirm('방을 닫을까요? 학생들은 모두 나가게 되고, 점수도 지워져요.')) return; if (S.unsub) S.unsub(); await roomRef().remove(); S.role = null; renderHome(); };
   }
   $('#hc').textContent = S.code; $('#hl').textContent = joinURL();
   $('#hcnt').textContent = `👥 접속 ${activePlayers().length}명`;
   const main = $('#hmain');
-  const key = !c.g ? 'lobby' : `${c.g.id}|${c.g.rk}|${c.g.phase}`;
+  const ph = c.g?.phase === 'finishing' ? 'play' : c.g?.phase;
+  const key = !c.g ? 'lobby' : `${c.g.id}|${c.g.rk}|${ph}`;
   const first = key !== S.viewKey || force === 'remount'; S.viewKey = key;
+  const prim = R.meta.primary === DEV;
+  $('#hrole').innerHTML = prim ? '🖥 주 진행 화면' : '📱 리모컨 화면';
+  $('#bprim').classList.toggle('hide', prim);
   if (!c.g) return hostLobby(main, first);
   if (c.g.phase === 'setup') return hostSetup(main, c, first);
-  if (c.g.phase === 'play') return hostPlay(main, c, first);
+  if (ph === 'play') return hostPlay(main, c, first);
   return hostResultView(main, c, first);
 }
 function hostLobby(main, first){
@@ -1412,8 +1430,9 @@ function renderPlayer(force){
   $('#pn').textContent = meP.name; $('#pt').textContent = (meP.team ? meP.team + '모둠 · ' : '') + `방 ${S.code}`;
   $('#ps').textContent = `${meP.score || 0}점 · ${myRank()}위`;
   const main = $('#pmain');
-  let key = !c.g ? 'lobby' : `${c.g.id}|${c.g.rk}|${c.g.phase}`;
-  if (c.g && c.def?.type === 'pair' && c.g.phase === 'play') key += '|' + (c.data.pairOf?.[S.pid] || '-');
+  const ph = c.g?.phase === 'finishing' ? 'play' : c.g?.phase;
+  let key = !c.g ? 'lobby' : `${c.g.id}|${c.g.rk}|${ph}`;
+  if (c.g && c.def?.type === 'pair' && ph === 'play') key += '|' + (c.data.pairOf?.[S.pid] || '-');
   const first = key !== S.viewKey; S.viewKey = key;
   if (!c.g){
     main.innerHTML = `<div class="card center" style="margin-top:20px"><div class="huge">⏳</div><h2>선생님이 게임을 고르고 있어요</h2><p class="muted">곧 시작해요!</p></div><div class="card" style="margin-top:12px"><h3>🏆 순위</h3>${leaderboardHTML(10)}</div>`;
