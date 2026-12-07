@@ -1865,7 +1865,7 @@ window.addEventListener('popstate', () => {
 window.addEventListener('beforeunload', e => { if (S.role && !IS_TST){ e.preventDefault(); e.returnValue = ''; } });
 function leaveRoom(msg, roomGone){
   if (!roomGone && S.role === 'host' && S.R?.meta?.test && S.code) db.ref('rooms/' + S.code).remove();
-  if (!roomGone && S.role === 'player' && S.code && S.pid) db.ref(`rooms/${S.code}/players/${S.pid}/online`).set(false);
+  if (S.role === 'player' && S.code && S.pid){ const o = db.ref(`rooms/${S.code}/players/${S.pid}/online`); o.onDisconnect().cancel(); if (!roomGone) o.set(false); }
   if (S.unsub) S.unsub(); S.unsub = null; setSess(null); S._armed = false; S.R = null; renderHome(msg);
 }
 
