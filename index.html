@@ -124,6 +124,16 @@ table.lb td:first-child{width:44px}
 .pairc{background:#fff;border-radius:14px;padding:10px 12px;border:2px solid var(--line)}
 .pairc.done{border-color:var(--green)}
 .medal{font-size:22px}
+.qtext{font-size:30px;font-weight:700;line-height:1.7;text-align:center;padding:10px;word-break:keep-all}
+.qtext.big2{font-size:44px}
+.fr{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;line-height:1.15;margin:0 3px;font-size:.85em}
+.fr>span:first-child{border-bottom:2px solid currentColor;padding:0 4px}
+table.sl{border-collapse:collapse;margin:8px auto;font-size:.75em}
+table.sl td,table.sl th{border:1px solid var(--line);padding:2px 12px}
+table.sl td:first-child{border-right:2px solid var(--ink);text-align:center}
+textarea{font:inherit;padding:10px;border:2px solid var(--line);border-radius:10px;width:100%;min-height:90px}
+.ucheck{display:inline-flex;align-items:center;gap:4px;background:#fff;border:2px solid var(--line);border-radius:99px;padding:4px 10px;font-size:15px;cursor:pointer}
+.ucheck input{width:18px;height:18px}
 </style>
 </head>
 <body>
@@ -1091,6 +1101,457 @@ defGame({
   }
 });
 
+/* ---------- 16. 반 전체 문제풀기 (중1 단원별 단답형) ---------- */
+const gcd = (a, b) => { a = Math.abs(a); b = Math.abs(b); while (b) [a, b] = [b, a % b]; return a; };
+const lcm = (a, b) => a / gcd(a, b) * b;
+const pick = (r, arr) => arr[Math.floor(r() * arr.length)];
+const nz = (r, a, b) => { let v = 0, t = 0; while (v === 0 && t++ < 50) v = ri(r, a, b); return v || 1; };
+const sg = n => n < 0 ? `(−${-n})` : `(+${n})`;
+const ng = n => n < 0 ? `(−${-n})` : `${n}`;
+const mn = n => n < 0 ? `−${-n}` : `${n}`;
+const pw = (b, e) => e === 1 ? `${b}` : `${b}<sup>${e}</sup>`;
+function FH(n, d){ // 분수 html (약분하지 않음)
+  const neg = (n < 0) !== (d < 0); n = Math.abs(n); d = Math.abs(d);
+  if (d === 1) return (neg ? '−' : '') + n;
+  return `${neg ? '−' : ''}<span class="fr"><span>${n}</span><span>${d}</span></span>`;
+}
+const FX = (top, d) => `<span class="fr"><span>${top}</span><span>${d}</span></span>`;
+function FT(n, d){ if (d < 0){ n = -n; d = -d; } const g = gcd(n, d) || 1; n /= g; d /= g; return d === 1 ? String(n) : `${n}/${d}`; }
+function Q(q, n, d = 1, ex = '', pi = false){
+  let at = FT(n, d);
+  if (pi) at = at === '1' ? 'π' : at === '-1' ? '−π' : at.includes('/') ? `${at}π` : `${at}π`;
+  return { q, a: n / d, at: at.replace(/^-/, '−'), ex, pi };
+}
+const QD = (q, v, ex = '') => ({ q, a: v, at: String(v).replace(/^-/, '−'), ex, pi: false });
+function poly(terms){
+  let s = '';
+  for (const [c, v] of terms){
+    if (c === 0) continue;
+    const ab = Math.abs(c), body = (ab === 1 && v) ? v : ab + v;
+    s += s ? (c < 0 ? ' − ' : ' + ') + body : (c < 0 ? '−' : '') + body;
+  }
+  return s || '0';
+}
+const PI_NOTE = ' <span class="muted" style="font-size:.6em">(π를 사용, 단위 생략)</span>';
+
+const QU = [
+  { k: 'prime', n: '소인수분해', g(r, d){
+    const t = ri(r, 0, 4);
+    if (t === 0){
+      const a = ri(r, 1, d + 2), b = ri(r, 0, 2), c = ri(r, 0, d > 1 ? 2 : 1), n = 2 ** a * 3 ** b * 5 ** c;
+      const ps = [[2, a], [3, b], [5, c]].filter(x => x[1] > 0); const [p, e] = pick(r, ps);
+      return Q(`${n}을(를) 소인수분해할 때, ${p}의 지수는?`, e, 1, `${n} = ${ps.map(([p, e]) => pw(p, e)).join(' × ')}`);
+    }
+    if (t === 1){
+      const [p, q] = shuffle([2, 3, 5, 7], r).slice(0, 2), a = ri(r, 1, d + 1), b = ri(r, 1, 2), n = p ** a * q ** b;
+      return Q(`${n}의 약수의 개수는?`, (a + 1) * (b + 1), 1, `${n} = ${pw(p, a)} × ${pw(q, b)} 이므로 (${a}+1)×(${b}+1) = ${(a + 1) * (b + 1)}`);
+    }
+    const g = ri(r, 2, 4 + 3 * d); let m, n;
+    do { m = ri(r, 2, 7); n = ri(r, 2, 7); } while (m === n || gcd(m, n) !== 1);
+    const A = g * m, B = g * n;
+    if (t === 2) return Q(`${A}와(과) ${B}의 최대공약수는?`, g, 1, `${A} = ${g}×${m}, ${B} = ${g}×${n} → 최대공약수 ${g}`);
+    if (t === 3) return Q(`${A}와(과) ${B}의 최소공배수는?`, g * m * n, 1, `${A} = ${g}×${m}, ${B} = ${g}×${n} → 최소공배수 ${g}×${m}×${n} = ${g * m * n}`);
+    const k = ri(r, 2, 5), s = pick(r, [2, 3, 5, 6, 7, 10]), N = k * k * s;
+    return Q(`${N}에 가장 작은 자연수 x를 곱하여 어떤 자연수의 제곱이 되게 하려고 한다. x의 값은?`, s, 1, `${N} = ${k}² × ${s} 이므로 ${s}를 곱하면 (${k * s})²`);
+  } },
+  { k: 'int', n: '정수와 유리수', g(r, d){
+    const t = ri(r, 0, d >= 2 ? 5 : 4), R = 6 + 3 * d;
+    if (t === 0){ const a = nz(r, -R, R), b = nz(r, -R, R), c = nz(r, -R, R);
+      return Q(`${sg(a)} + ${sg(b)} − ${sg(c)}의 값은?`, a + b - c, 1, `빼기는 부호를 바꾸어 더하기로: ${ng(a)} + ${ng(b)} + ${ng(-c)} = ${mn(a + b - c)}`); }
+    if (t === 1){ const c = nz(r, -6, 6), k = nz(r, -6, 6), a = c * k, b = nz(r, -5, 5);
+      return Q(`${sg(a)} × ${sg(b)} ÷ ${sg(c)}의 값은?`, k * b, 1, `${ng(a)} × ${ng(b)} = ${mn(a * b)}, ${mn(a * b)} ÷ ${ng(c)} = ${mn(k * b)}`); }
+    if (t === 2){ const b = ri(r, 2, d >= 2 ? 4 : 3), e = ri(r, 2, 3), form = ri(r, 0, d >= 2 ? 2 : 1);
+      const v1 = (-b) ** e, v2 = -(b ** e);
+      if (form === 0) return Q(`(−${b})<sup>${e}</sup>의 값은?`, v1, 1, `(−${b})를 ${e}번 곱하면 ${mn(v1)}`);
+      if (form === 1) return Q(`−${b}<sup>${e}</sup>의 값은?`, v2, 1, `−(${b}<sup>${e}</sup>) = ${mn(v2)} (괄호가 없으면 ${b}만 거듭제곱)`);
+      return Q(`(−${b})<sup>${e}</sup> − (−${b}<sup>${e}</sup>)의 값은?`, v1 - v2, 1, `${ng(v1)} − ${ng(v2)} = ${mn(v1 - v2)}`); }
+    if (t === 3){ const b = ri(r, 2, 6), dd = ri(r, 2, 6), a = nz(r, -5, 5), c = nz(r, -5, 5), op = r() < .5 ? 1 : -1;
+      const n = a * dd + op * c * b, den = b * dd;
+      const term = (x, y) => x < 0 ? `(${FH(x, y)})` : FH(x, y);
+      return Q(`${term(a, b)} ${op > 0 ? '+' : '−'} ${term(c, dd)}의 값은? <span class="muted" style="font-size:.6em">(기약분수, 예: −3/4)</span>`, n, den, `통분하면 ${FH(a * dd, den)} ${op > 0 ? '+' : '−'} ${term(c * b, den)} = ${FH(n / (gcd(n, den) || 1), den / (gcd(n, den) || 1))}`); }
+    if (t === 4){ if (r() < .5){ const k = ri(r, 2, 6), lt = d >= 3 && r() < .5;
+        return Q(`절댓값이 ${k} ${lt ? '미만' : '이하'}인 정수의 개수는?`, lt ? 2 * k - 1 : 2 * k + 1, 1, `−${lt ? k - 1 : k}부터 ${lt ? k - 1 : k}까지의 정수 (0 포함)`); }
+      const a = ri(r, 1, 12), b = ri(r, 1, 12), c = ri(r, 1, 12);
+      return Q(`|−${a}| + |${b}| − |−${c}|의 값은?`, a + b - c, 1, `${a} + ${b} − ${c} = ${mn(a + b - c)}`); }
+    const a = nz(r, -9, 9), b = nz(r, -5, 5), c = nz(r, -6, 6), e = nz(r, -6, 6), v = a - b * (c - e);
+    return Q(`${mn(a)} − ${ng(b)} × {${mn(c)} − ${ng(e)}}의 값은?`, v, 1, `괄호 안: ${mn(c - e)}, 곱셈: ${ng(b)} × ${ng(c - e)} = ${mn(b * (c - e))}, ${mn(a)} − ${ng(b * (c - e))} = ${mn(v)}`);
+  } },
+  { k: 'expr', n: '문자의 사용과 식', g(r, d){
+    const t = ri(r, 0, 2);
+    if (t === 0){ const x = nz(r, -3, 3), p = nz(r, -3, 3), q = nz(r, -5, 5), c = ri(r, -6, 6), v = p * x * x + q * x + c;
+      return Q(`x = ${mn(x)}일 때, ${poly([[p, 'x²'], [q, 'x'], [c, '']])}의 값은?`, v, 1, `x에 ${ng(x)}를 대입하면 ${mn(p)}×${ng(x)}² + ${ng(q)}×${ng(x)} + ${ng(c)} = ${mn(v)}`); }
+    if (t === 1){ const a = ri(r, 2, 5), dd = ri(r, 2, 5), b = nz(r, -4, 4), c = nz(r, -6, 6), e = nz(r, -4, 4), f = nz(r, -6, 6);
+      const A = a * b - dd * e, C = a * c - dd * f, askX = r() < .5 || C === 0;
+      if (A === 0 && askX) return this.g(r, d);
+      return Q(`${a}(${poly([[b, 'x'], [c, '']])}) − ${dd}(${poly([[e, 'x'], [f, '']])})를 간단히 했을 때, ${askX ? 'x의 계수는' : '상수항은'}?`, askX ? A : C, 1, `전개하면 (${poly([[a * b, 'x'], [a * c, '']])}) − (${poly([[dd * e, 'x'], [dd * f, '']])}) = ${poly([[A, 'x'], [C, '']])}`); }
+    const a = nz(r, -4, 4), b = nz(r, -4, 4);
+    const T = [[`2a − b²`, 2 * a - b * b], [`a² + 3b`, a * a + 3 * b], [`ab − a`, a * b - a], [`3a − 2b`, 3 * a - 2 * b], [`a² − b²`, a * a - b * b]];
+    const [ex, v] = pick(r, T);
+    return Q(`a = ${mn(a)}, b = ${mn(b)}일 때, ${ex}의 값은?`, v, 1, `a에 ${ng(a)}, b에 ${ng(b)}를 대입하면 ${mn(v)} (음수는 괄호를 씌워 대입)`);
+  } },
+  { k: 'eq', n: '일차방정식', g(r, d){
+    const t = ri(r, 0, d >= 2 ? 4 : 3);
+    if (t === 0){ const x = d === 1 ? ri(r, 1, 6) : nz(r, -6, 6), a = ri(r, 2, 7); let c; do { c = ri(r, 1, 6); } while (c === a);
+      const b = ri(r, -9, 9), dd = a * x + b - c * x;
+      return Q(`일차방정식 ${poly([[a, 'x'], [b, '']])} = ${poly([[c, 'x'], [dd, '']])}의 해는? <span class="muted" style="font-size:.6em">(x의 값만)</span>`, x, 1, `이항하면 ${poly([[a - c, 'x']])} = ${mn(dd - b)} → x = ${mn(x)}`); }
+    if (t === 1){ const a = ri(r, 2, 5), p = nz(r, -5, 5); let b; do { b = ri(r, 1, 4); } while (b === a); const x = nz(r, -6, 6), q = a * (x - p) - b * x;
+      return Q(`일차방정식 ${a}(${poly([[1, 'x'], [-p, '']])}) = ${poly([[b, 'x'], [q, '']])}의 해는?`, x, 1, `괄호를 풀면 ${poly([[a, 'x'], [-a * p, '']])} = ${poly([[b, 'x'], [q, '']])} → ${poly([[a - b, 'x']])} = ${mn(q + a * p)} → x = ${mn(x)}`); }
+    if (t === 2){ const x = ri(r, 2, 12), a = ri(r, 3, 6), c = ri(r, 1, a - 1), b = ri(r, 1, 10), diff = a * x - b - c * x;
+      const tail = diff > 0 ? `${diff}만큼 크다` : diff < 0 ? `${-diff}만큼 작다` : '같다';
+      return Q(`어떤 수의 ${a}배에서 ${b}를 빼면, 그 수의 ${c}배${diff === 0 ? '와' : '보다'} ${tail}. 어떤 수는?`, x, 1, `어떤 수를 x라 하면 ${a}x − ${b} = ${poly([[c, 'x'], [diff, '']])} → x = ${x}`); }
+    if (t === 3){ const a = ri(r, 3, 6), s = nz(r, -4, 4), k = a * s - 3 - 2 * s;
+      return Q(`x = ${mn(s)}가 일차방정식 ${poly([[a, 'x'], [-3, '']])} = 2x + k의 해일 때, 상수 k의 값은?`, k, 1, `x = ${mn(s)}를 대입: ${mn(a * s - 3)} = ${mn(2 * s)} + k → k = ${mn(k)}`); }
+    let m, n; do { m = pick(r, [2, 3, 4, 6]); n = pick(r, [2, 3, 4, 6]); } while (m === n);
+    const L = lcm(m, n), x = L * nz(r, -3, 3), cc = x / m - x / n;
+    return Q(`일차방정식 ${FX('x', m)} − ${FX('x', n)} = ${mn(cc)}의 해는?`, x, 1, `양변에 ${L}을 곱하면 ${poly([[L / m - L / n, 'x']])} = ${mn(cc * L)} → x = ${mn(x)}`);
+  } },
+  { k: 'coord', n: '좌표평면과 그래프', g(r, d){
+    const t = ri(r, 0, 5);
+    const quad = (a, b) => a > 0 ? (b > 0 ? 1 : 4) : (b > 0 ? 2 : 3);
+    if (t === 0){
+      if (d >= 2 && r() < .6){
+        const Qn = ri(r, 1, 4), a = (Qn === 1 || Qn === 4 ? 1 : -1) * ri(r, 1, 5), b = (Qn <= 2 ? 1 : -1) * ri(r, 1, 5);
+        const T = [['−a, b', -a, b], ['b, a', b, a], ['−a, −b', -a, -b], ['ab, a', a * b, a], ['a, −b', a, -b], ['b, −a', b, -a]];
+        const [lab, x, y] = pick(r, T);
+        return Q(`점 (a, b)가 제${Qn}사분면 위의 점일 때, 점 (${lab})은 제몇 사분면 위의 점인가? <span class="muted" style="font-size:.6em">(숫자만)</span>`, quad(x, y), 1, `a ${a > 0 ? '&gt; 0' : '&lt; 0'}, b ${b > 0 ? '&gt; 0' : '&lt; 0'} 이므로 (${lab})의 부호는 (${x > 0 ? '+' : '−'}, ${y > 0 ? '+' : '−'})`);
+      }
+      const a = nz(r, -7, 7), b = nz(r, -7, 7);
+      return Q(`점 (${mn(a)}, ${mn(b)})은 제몇 사분면 위의 점인가? <span class="muted" style="font-size:.6em">(숫자만)</span>`, quad(a, b), 1, `x좌표 ${a > 0 ? '+' : '−'}, y좌표 ${b > 0 ? '+' : '−'} → 제${quad(a, b)}사분면`);
+    }
+    if (t === 1){ const a = nz(r, -7, 7), b = nz(r, -7, 7), k = ri(r, 0, 2), ax = r() < .5;
+      const [nm2, x, y] = [['x축', a, -b], ['y축', -a, b], ['원점', -a, -b]][k];
+      return Q(`점 (${mn(a)}, ${mn(b)})과 ${nm2}에 대하여 대칭인 점의 ${ax ? 'x' : 'y'}좌표는?`, ax ? x : y, 1, `${nm2} 대칭: (${mn(x)}, ${mn(y)})`); }
+    if (t === 2){ const a = nz(r, -4, 4), p = nz(r, -4, 4);
+      return Q(`정비례 관계 y = ax의 그래프가 점 (${mn(p)}, ${mn(a * p)})을 지날 때, 상수 a의 값은?`, a, 1, `${mn(a * p)} = a × ${ng(p)} → a = ${mn(a)}`); }
+    if (t === 3){ const p = nz(r, -6, 6), q = nz(r, -6, 6);
+      return Q(`반비례 관계 y = ${FX('a', 'x')}의 그래프가 점 (${mn(p)}, ${mn(q)})을 지날 때, 상수 a의 값은?`, p * q, 1, `a = xy = ${ng(p)} × ${ng(q)} = ${mn(p * q)}`); }
+    if (t === 4){ const p = nz(r, -6, 6), q = nz(r, -6, 6), a = p * q;
+      return Q(`반비례 관계 y = ${a < 0 ? '−' : ''}${FX(Math.abs(a), 'x')}에서 x = ${mn(p)}일 때, y의 값은?`, q, 1, `y = ${mn(a)} ÷ ${ng(p)} = ${mn(q)}`); }
+    const x1 = ri(r, -5, 0), x2 = ri(r, 1, 5), y1 = ri(r, -4, 0), x3 = ri(r, -3, 3), y3 = ri(r, 1, 5);
+    const base = x2 - x1, h = y3 - y1;
+    return Q(`세 점 A(${mn(x1)}, ${mn(y1)}), B(${mn(x2)}, ${mn(y1)}), C(${mn(x3)}, ${mn(y3)})를 꼭짓점으로 하는 삼각형 ABC의 넓이는?`, base * h, 2, `밑변 AB = ${base}, 높이 = ${h} → ${base}×${h}÷2`);
+  } },
+  { k: 'basic', n: '기본 도형', g(r, d){
+    const t = ri(r, 0, 5);
+    const ang = (a, b) => `(${poly([[a, 'x'], [b, '']])})°`;
+    if (t === 0 || t === 2){
+      let x, a, c, b, A, dd, tries = 0;
+      do { x = ri(r, 10, 40); a = ri(r, 2, 4); c = ri(r, 1, a - 1); b = ri(r, -10, 30); A = a * x + b; dd = A - c * x; } while ((A < 20 || A > 160 || dd === 0) && tries++ < 50);
+      if (t === 0) return Q(`두 직선이 한 점에서 만날 때 생기는 맞꼭지각의 크기가 각각 ${ang(a, b)}, ${ang(c, dd)}이다. x의 값은?`, x, 1, `맞꼭지각은 크기가 같으므로 ${poly([[a, 'x'], [b, '']])} = ${poly([[c, 'x'], [dd, '']])} → x = ${x}`);
+      const kind = pick(r, ['엇각', '동위각']);
+      return Q(`평행한 두 직선 l, m이 다른 한 직선과 만날 때 생기는 ${kind}의 크기가 각각 ${ang(a, b)}, ${ang(c, dd)}이다. x의 값은?`, x, 1, `l ∥ m이면 ${kind}의 크기가 같으므로 ${poly([[a, 'x'], [b, '']])} = ${poly([[c, 'x'], [dd, '']])} → x = ${x}`);
+    }
+    if (t === 1){ let x, p, k; do { x = ri(r, 15, 45); p = ri(r, 2, 3); k = 180 - x - p * x; } while (k < 10);
+      return Q(`한 직선 위의 한 점에서 세 각 x°, ${p}x°, ${k}°가 이웃하여 평각을 이룬다. x의 값은?`, x, 1, `평각은 180° → ${p + 1}x + ${k} = 180 → x = ${x}`); }
+    if (t === 3){ const n = ri(r, 4, 8), ray = d >= 2 && r() < .5;
+      return Q(`어느 세 점도 한 직선 위에 있지 않은 ${n}개의 점 중 두 점을 이어 만들 수 있는 ${ray ? '반직선' : '직선'}의 개수는?`, ray ? n * (n - 1) : n * (n - 1) / 2, 1, ray ? `반직선은 방향이 있으므로 ${n}×${n - 1} = ${n * (n - 1)}` : `${n}×${n - 1}÷2 = ${n * (n - 1) / 2}`); }
+    if (t === 4){ const h = ri(r, 1, 11), half = d >= 2 && r() < .5;
+      let diff = half ? Math.abs(30 * h + 15 - 180) : 30 * h; diff = Math.min(diff, 360 - diff);
+      return Q(`${h}시${half ? ' 30분' : ' 정각'}일 때, 시침과 분침이 이루는 각 중 작은 쪽 각의 크기는? <span class="muted" style="font-size:.6em">(° 생략)</span>`, diff, 1, half ? `시침: ${30 * h + 15}°, 분침: 180° → 차이 ${diff}°` : `한 시간에 30° → ${h}×30 = ${30 * h}° ${30 * h > 180 ? '→ 작은 쪽 ' + diff + '°' : ''}`); }
+    let x, c; do { x = ri(r, 10, 28); c = 90 - 3 * x; } while (c < 5);
+    return Q(`∠AOB = 90°이고 점 C는 ∠AOB의 내부에 있다. ∠AOC = x°, ∠COB = (2x + ${c})°일 때, x의 값은?`, x, 1, `x + 2x + ${c} = 90 → x = ${x}`);
+  } },
+  { k: 'cong', n: '작도와 합동', g(r, d){
+    const t = ri(r, 0, 4);
+    if (t <= 1){ const a = ri(r, 3, 12), b = ri(r, 3, 12), lo = Math.abs(a - b), hi = a + b;
+      if (t === 0) return Q(`삼각형의 세 변의 길이가 ${a} cm, ${b} cm, x cm일 때, x가 될 수 있는 자연수의 개수는?`, hi - lo - 1, 1, `${lo} &lt; x &lt; ${hi} 이므로 ${lo + 1}부터 ${hi - 1}까지 → ${hi - lo - 1}개`);
+      return Q(`삼각형의 세 변의 길이가 ${a} cm, ${b} cm, x cm일 때, x가 될 수 있는 가장 큰 자연수는?`, hi - 1, 1, `(가장 긴 변) < (나머지 두 변의 합) → x &lt; ${hi}`); }
+    if (t === 2){ let A, B; do { A = ri(r, 30, 85); B = ri(r, 30, 85); } while (A + B > 160);
+      return Q(`△ABC ≡ △DEF이고 ∠A = ${A}°, ∠E = ${B}°일 때, ∠F의 크기는? <span class="muted" style="font-size:.6em">(° 생략)</span>`, 180 - A - B, 1, `∠E = ∠B = ${B}°, ∠F = ∠C = 180° − ${A}° − ${B}° = ${180 - A - B}°`); }
+    if (t === 3){ let a, b, c; do { a = ri(r, 3, 12); b = ri(r, 3, 12); c = ri(r, 3, 12); } while (a + b <= c || b + c <= a || a + c <= b);
+      if (r() < .5) return Q(`△ABC ≡ △DEF이고 AB = ${a} cm, BC = ${b} cm, CA = ${c} cm일 때, EF의 길이는?`, b, 1, `대응변: EF = BC = ${b} cm`);
+      return Q(`△ABC ≡ △DEF이고 AB = ${a} cm, BC = ${b} cm, CA = ${c} cm일 때, △DEF의 둘레의 길이는?`, a + b + c, 1, `합동이면 둘레도 같다: ${a} + ${b} + ${c} = ${a + b + c}`); }
+    const BANK = [
+      ['세 변의 길이가 각각 같은 두 삼각형은 합동이다. 이 합동 조건의 번호는?<br><span class="muted" style="font-size:.6em">① SSS ② SAS ③ ASA</span>', 1, '세 변(Side) → SSS'],
+      ['두 변의 길이와 그 끼인각의 크기가 각각 같은 두 삼각형의 합동 조건의 번호는?<br><span class="muted" style="font-size:.6em">① SSS ② SAS ③ ASA</span>', 2, '변-끼인각-변 → SAS'],
+      ['한 변의 길이와 그 양 끝 각의 크기가 각각 같은 두 삼각형의 합동 조건의 번호는?<br><span class="muted" style="font-size:.6em">① SSS ② SAS ③ ASA</span>', 3, '각-변-각 → ASA'],
+      ['다음 중 삼각형이 하나로 정해지지 않는 것의 번호는?<br><span class="muted" style="font-size:.6em">① 세 변의 길이 ② 두 변의 길이와 그 끼인각 ③ 세 각의 크기 ④ 한 변의 길이와 그 양 끝 각</span>', 3, '세 각만 같으면 크기가 다른 삼각형이 무수히 많아요'],
+      ['다음 중 세 변의 길이로 삼각형을 만들 수 없는 것의 번호는?<br><span class="muted" style="font-size:.6em">① 3, 4, 5 ② 2, 3, 6 ③ 5, 5, 8 ④ 4, 6, 9</span>', 2, '2 + 3 = 5 < 6 이므로 만들 수 없어요'],
+      ['작도할 때 두 선분의 길이를 비교하거나 길이를 옮길 때 쓰는 도구의 번호는?<br><span class="muted" style="font-size:.6em">① 눈금 없는 자 ② 컴퍼스 ③ 각도기</span>', 2, '길이를 옮길 때는 컴퍼스'],
+      ['다음 중 두 삼각형이 합동이라고 할 수 없는 것의 번호는?<br><span class="muted" style="font-size:.6em">① 세 변의 길이가 같다 ② 두 변의 길이와 한 각(끼인각 아님)이 같다 ③ 한 변과 양 끝 각이 같다</span>', 2, '끼인각이 아니면 합동 조건이 아니에요']
+    ];
+    const [q, a, ex] = pick(r, BANK); return Q(q, a, 1, ex);
+  } },
+  { k: 'plane', n: '평면도형의 성질', g(r, d){
+    const T = d === 1 ? [0, 1, 2, 3, 6, 9] : d === 2 ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] : [1, 2, 3, 4, 5, 7, 8, 10];
+    const t = pick(r, T);
+    if (t === 0){ const n = ri(r, 5, 12); return Q(`${n}각형의 내각의 크기의 합은? <span class="muted" style="font-size:.6em">(° 생략)</span>`, 180 * (n - 2), 1, `180° × (${n} − 2) = ${180 * (n - 2)}°`); }
+    if (t === 1){ const n = pick(r, [5, 6, 8, 9, 10, 12, 15, 18, 20]); return Q(`정${n}각형의 한 내각의 크기는? <span class="muted" style="font-size:.6em">(° 생략)</span>`, 180 * (n - 2) / n, 1, `180° × ${n - 2} ÷ ${n} = ${180 * (n - 2) / n}°`); }
+    if (t === 2){ const n = pick(r, [5, 6, 8, 9, 10, 12, 15, 18, 20, 24, 36]); return Q(`정${n}각형의 한 외각의 크기는? <span class="muted" style="font-size:.6em">(° 생략)</span>`, 360 / n, 1, `외각의 합은 360° → 360 ÷ ${n} = ${360 / n}°`); }
+    if (t === 3){ const n = ri(r, 4, 15); return Q(`${n}각형의 대각선의 개수는?`, n * (n - 3) / 2, 1, `${n} × (${n} − 3) ÷ 2 = ${n * (n - 3) / 2}`); }
+    if (t === 4){ const n = ri(r, 5, 15); return Q(`대각선의 개수가 ${n * (n - 3) / 2}인 다각형은 몇 각형인가? <span class="muted" style="font-size:.6em">(숫자만)</span>`, n, 1, `n(n − 3) ÷ 2 = ${n * (n - 3) / 2} → n = ${n}`); }
+    if (t === 5){ const [a, b, c] = pick(r, [[1, 2, 3], [2, 3, 4], [1, 1, 2], [3, 4, 5], [2, 3, 5], [1, 3, 5], [4, 5, 9]]), s = a + b + c;
+      return Q(`삼각형의 세 내각의 크기의 비가 ${a} : ${b} : ${c}일 때, 가장 큰 내각의 크기는? <span class="muted" style="font-size:.6em">(° 생략)</span>`, 180 * c / s, 1, `180° × ${c}/${s} = ${180 * c / s}°`); }
+    if (t === 6){ let A, B; do { A = ri(r, 25, 85); B = ri(r, 25, 85); } while (A + B > 165);
+      return Q(`△ABC에서 ∠A = ${A}°, ∠B = ${B}°일 때, ∠C의 외각의 크기는? <span class="muted" style="font-size:.6em">(° 생략)</span>`, A + B, 1, `한 외각 = 이웃하지 않은 두 내각의 합 = ${A}° + ${B}°`); }
+    if (t === 7){ const rr = ri(r, 2, 4 + 2 * d), th = pick(r, [30, 45, 60, 72, 90, 120, 135, 150, 180, 240]);
+      return Q(`반지름의 길이가 ${rr} cm, 중심각의 크기가 ${th}°인 부채꼴의 넓이는?${PI_NOTE}`, rr * rr * th, 360, `π × ${rr}² × ${th}/360`, true); }
+    if (t === 8){ const rr = ri(r, 2, 4 + 2 * d), th = pick(r, [30, 45, 60, 72, 90, 120, 135, 150, 180, 240]);
+      return Q(`반지름의 길이가 ${rr} cm, 중심각의 크기가 ${th}°인 부채꼴의 호의 길이는?${PI_NOTE}`, 2 * rr * th, 360, `2π × ${rr} × ${th}/360`, true); }
+    if (t === 10){ const n = ri(r, 4, 12); return Q(`한 꼭짓점에서 그을 수 있는 대각선이 ${n - 3}개인 다각형의 대각선의 총 개수는?`, n * (n - 3) / 2, 1, `n − 3 = ${n - 3} → ${n}각형 → ${n}×${n - 3}÷2`); }
+    const rr = ri(r, 2, 9), area = r() < .5;
+    return Q(`반지름의 길이가 ${rr} cm인 원의 ${area ? '넓이' : '둘레의 길이'}는?${PI_NOTE}`, area ? rr * rr : 2 * rr, 1, area ? `π × ${rr}²` : `2π × ${rr}`, true);
+  } },
+  { k: 'solid', n: '입체도형의 성질', g(r, d){
+    const t = ri(r, 0, 6);
+    if (t === 0){ const n = ri(r, 3, 10), kind = pick(r, ['기둥', '뿔', '뿔대']), it = ri(r, 0, 2);
+      const V = { 기둥: [2 * n, 3 * n, n + 2], 뿔: [n + 1, 2 * n, n + 1], 뿔대: [2 * n, 3 * n, n + 2] }[kind];
+      const lab = ['꼭짓점', '모서리', '면'][it];
+      return Q(`${n}각${kind}의 ${lab}의 개수는?`, V[it], 1, `${n}각${kind}: 꼭짓점 ${V[0]}, 모서리 ${V[1]}, 면 ${V[2]}`); }
+    if (t === 1){ const P = [['정사면체', 4, 6, 4], ['정육면체', 8, 12, 6], ['정팔면체', 6, 12, 8], ['정십이면체', 20, 30, 12], ['정이십면체', 12, 30, 20]];
+      const [nmm, v, e, f] = pick(r, P), it = ri(r, 0, 2);
+      return Q(`${nmm}의 ${['꼭짓점', '모서리', '면'][it]}의 개수는?`, [v, e, f][it], 1, `${nmm}: 꼭짓점 ${v}, 모서리 ${e}, 면 ${f}`); }
+    if (t === 2){ const a = ri(r, 2, 9), b = ri(r, 2, 9), c = ri(r, 2, 9), vol = r() < .5;
+      return Q(`가로 ${a} cm, 세로 ${b} cm, 높이 ${c} cm인 직육면체의 ${vol ? '부피' : '겉넓이'}는? <span class="muted" style="font-size:.6em">(단위 생략)</span>`, vol ? a * b * c : 2 * (a * b + b * c + c * a), 1, vol ? `${a}×${b}×${c}` : `2×(${a}×${b} + ${b}×${c} + ${c}×${a})`); }
+    if (t === 3){ const rr = ri(r, 1, 6), h = ri(r, 2, 10), vol = r() < .5, rot = d >= 2 && r() < .5;
+      const head = rot ? `가로 ${rr} cm, 세로 ${h} cm인 직사각형을 세로를 회전축으로 하여 1회전 시킬 때 생기는 회전체의` : `밑면의 반지름 ${rr} cm, 높이 ${h} cm인 원기둥의`;
+      return Q(`${head} ${vol ? '부피' : '겉넓이'}는?${PI_NOTE}`, vol ? rr * rr * h : 2 * rr * rr + 2 * rr * h, 1, vol ? `π×${rr}²×${h}` : `(밑넓이)×2 + (옆넓이) = 2π×${rr}² + 2π×${rr}×${h}`, true); }
+    if (t === 4){ const rr = ri(r, 1, 6), h = 3 * ri(r, 1, 4);
+      return Q(`밑면의 반지름 ${rr} cm, 높이 ${h} cm인 원뿔의 부피는?${PI_NOTE}`, rr * rr * h / 3, 1, `(1/3)×π×${rr}²×${h}`, true); }
+    if (t === 5){ const rr = ri(r, 1, 6), vol = r() < .5;
+      return Q(`반지름의 길이가 ${rr} cm인 구의 ${vol ? '부피' : '겉넓이'}는?${PI_NOTE}`, vol ? 4 * rr ** 3 : 4 * rr * rr, vol ? 3 : 1, vol ? `(4/3)π×${rr}³` : `4π×${rr}²`, true); }
+    const a = ri(r, 2, 9), h = ri(r, 2, 9);
+    return Q(`밑면이 한 변의 길이 ${a} cm인 정사각형이고 높이가 ${h} cm인 사각뿔의 부피는? <span class="muted" style="font-size:.6em">(단위 생략)</span>`, a * a * h, 3, `(1/3)×${a}²×${h}`);
+  } },
+  { k: 'stat', n: '자료의 정리와 해석', g(r, d){
+    const t = ri(r, 0, 6), M = 10 + 10 * d;
+    if (t === 0){ let n, vals, last; do { n = ri(r, 5, 7); vals = Array.from({ length: n - 1 }, () => ri(r, 1, M)); const s = sum(vals); const m = Math.round((s + ri(r, 1, M)) / n); last = m * n - s; } while (last < 0 || last > M + 10);
+      vals.push(last); vals = shuffle(vals, r); const m = sum(vals) / n;
+      return Q(`자료 ${vals.join(', ')}의 평균은?`, m, 1, `합 ${sum(vals)} ÷ ${n} = ${m}`); }
+    if (t === 1){ const n = ri(r, 5, 8), vals = Array.from({ length: n }, () => ri(r, 1, M)), s = [...vals].sort((a, b) => a - b);
+      const med = n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2;
+      return QD(`자료 ${vals.join(', ')}의 중앙값은?`, med, `작은 값부터: ${s.join(', ')} → 중앙값 ${med}`); }
+    if (t === 2){ const m = ri(r, 1, M); const others = shuffle(Array.from({ length: M }, (_, i) => i + 1).filter(v => v !== m), r).slice(0, ri(r, 3, 5));
+      const vals = shuffle([m, m, m, ...others, others[0]], r);
+      return Q(`자료 ${vals.join(', ')}의 최빈값은?`, m, 1, `${m}이(가) 3번으로 가장 많이 나타나요`); }
+    if (t === 3){ const N = pick(r, [20, 25, 40, 50]), f = ri(r, 1, N / 2);
+      return QD(`전체 도수가 ${N}인 자료에서 어떤 계급의 도수가 ${f}일 때, 이 계급의 상대도수는? <span class="muted" style="font-size:.6em">(소수로)</span>`, +(f / N).toFixed(4), `${f} ÷ ${N} = ${+(f / N).toFixed(4)}`); }
+    if (t === 4){ const rf = pick(r, [0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4]), N = pick(r, [20, 40, 60, 80, 100]);
+      return Q(`전체 도수가 ${N}인 자료에서 어떤 계급의 상대도수가 ${rf}일 때, 이 계급의 도수는?`, Math.round(rf * N), 1, `${N} × ${rf} = ${Math.round(rf * N)}`); }
+    if (t === 5){ const n = ri(r, 12, 16), vals = Array.from({ length: n }, () => ri(r, 50, 99)), lo = pick(r, [60, 70, 80]);
+      const cnt = vals.filter(v => v >= lo && v < lo + 10).length;
+      return Q(`다음은 학생 ${n}명의 수학 점수이다. ${lo}점 이상 ${lo + 10}점 미만인 계급의 도수는?<br><span style="font-size:.7em">${vals.join(', ')}</span>`, cnt, 1, `${lo}~${lo + 9}점: ${vals.filter(v => v >= lo && v < lo + 10).sort((a, b) => a - b).join(', ') || '없음'}`); }
+    const n = ri(r, 10, 14), vals = Array.from({ length: n }, () => ri(r, 10, 59)), st = {};
+    vals.forEach(v => (st[Math.floor(v / 10)] = st[Math.floor(v / 10)] || []).push(v % 10));
+    const stems = Object.keys(st).map(Number).sort((a, b) => a - b);
+    const tbl = `<table class="sl"><tr><th>줄기</th><th>잎</th></tr>${stems.map(s => `<tr><td>${s}</td><td>${st[s].sort((a, b) => a - b).join(' ')}</td></tr>`).join('')}</table><div class="muted" style="font-size:.55em">(1|2는 12)</div>`;
+    const k = pick(r, [30, 40]), cnt = vals.filter(v => v >= k).length;
+    return Q(`다음 줄기와 잎 그림에서 ${k} 이상인 자료의 개수는?${tbl}`, cnt, 1, `줄기 ${k / 10} 이상의 잎을 모두 세면 ${cnt}`);
+  } }
+];
+const QUM = Object.fromEntries(QU.map(u => [u.k, u]));
+const unitName = k => QUM[k]?.n || '직접 문제';
+
+function parseNum(s){
+  if (s == null) return null;
+  s = String(s).replace(/\s+/g, '').replace(/[−–—]/g, '-').replace(/[°도개명]$/g, '').replace(/^제/, '').replace(/사분면$/, '').replace(/(cm|㎝|㎠|㎤|m)(²|³|\^?[23])?$/i, '');
+  let pi = false;
+  if (/π|pi|파이/i.test(s)){ pi = true; s = s.replace(/π|pi|파이/ig, ''); if (s === '' || s === '+') s = '1'; if (s === '-') s = '-1'; if (s.startsWith('/')) s = '1' + s; if (s.startsWith('-/')) s = '-1' + s.slice(1); }
+  let m;
+  if ((m = s.match(/^([+-]?\d+(?:\.\d+)?)$/))) return { v: +m[1], pi };
+  if ((m = s.match(/^([+-]?\d+(?:\.\d+)?)\/([+-]?\d+(?:\.\d+)?)$/)) && +m[2] !== 0) return { v: +m[1] / +m[2], pi };
+  if ((m = s.match(/^\.(\d+)$/))) return { v: +('0.' + m[1]), pi };
+  return null;
+}
+const normTxt = s => String(s || '').toLowerCase().replace(/[\s.,·()]/g, '');
+function checkAns(s, q){
+  if (q.txt) return normTxt(s) === q.txt;
+  const p = parseNum(s); if (!p || q.a === undefined || q.a === null) return false;
+  return !!p.pi === !!q.pi && Math.abs(p.v - q.a) < 1e-6;
+}
+function parseCustom(text){
+  return String(text || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+    const [q, a, ex] = l.split('|').map(x => (x || '').trim());
+    if (!q || !a) return null;
+    const p = parseNum(a);
+    const o = { q: esc(q), at: esc(a), ex: esc(ex || ''), u: 'custom', pi: p ? p.pi : false };
+    if (p) o.a = p.v; else o.txt = normTxt(a);
+    return o;
+  }).filter(Boolean);
+}
+function makeQs(set, r){
+  const custom = parseCustom(set.custom);
+  if (custom.length) return custom;
+  const units = (Array.isArray(set.units) && set.units.length ? set.units : QU.map(u => u.k)).filter(k => QUM[k]);
+  const n = Math.max(1, +set.n || 10), out = [], seen = new Set(); let order = [];
+  for (let i = 0; i < n; i++){
+    if (!order.length) order = shuffle(units, r);
+    const u = order.shift(); let q, tries = 0;
+    do { q = QUM[u].g(r, +set.diff || 2); tries++; } while (seen.has(q.q) && tries < 20);
+    seen.add(q.q); out.push({ ...q, u });
+  }
+  return out;
+}
+function ansInputHTML(){
+  return `<div class="row" style="justify-content:center;margin-top:14px"><input id="qa" autocomplete="off" inputmode="text" style="font-size:30px;width:230px;text-align:center" placeholder="답"><button class="green bigbtn" id="qs">제출</button></div>
+  <div class="numbtns" style="margin-top:8px"><button class="ghost" data-ins="−">−</button><button class="ghost" data-ins="/">/</button><button class="ghost" data-ins="π">π</button><button class="ghost" data-ins="⌫">⌫</button></div>
+  <div class="muted center" style="font-size:14px;margin-top:6px">수만 입력 · 분수는 3/4 · π는 버튼으로 · Enter로 제출</div>`;
+}
+function bindAnsInput(el, onSubmit){
+  const inp = $('#qa', el);
+  $$('[data-ins]', el).forEach(b => b.onclick = () => { if (b.dataset.ins === '⌫') inp.value = inp.value.slice(0, -1); else inp.value += b.dataset.ins; inp.focus(); });
+  const go = () => { const v = inp.value.trim(); if (!v) return; onSubmit(v); };
+  $('#qs', el).onclick = go;
+  inp.onkeydown = e => { if (e.key === 'Enter') go(); };
+  setTimeout(() => inp.focus(), 60);
+}
+function quizItems(c, pid){
+  const a = c.ans[pid] || {}, d = c.data;
+  if (d.mode === 'all') return d.qs.slice(0, d.i + 1).map((q, i) => ({ u: q.u, ok: !!a['q' + i]?.ok, done: !!a['q' + i] }));
+  return Object.values(a.items || {}).map(x => ({ u: x.u, ok: !!x.ok, done: true }));
+}
+function quizUnitStats(c){
+  const st = {};
+  Object.keys(c.ans).forEach(pid => quizItems(c, pid).forEach(it => { if (!it.done) return; const s = st[it.u] = st[it.u] || { ok: 0, n: 0 }; s.n++; if (it.ok) s.ok++; }));
+  return st;
+}
+function quizExport(c){
+  const pts = c.g.result?.pts || {}, st = quizUnitStats(c), units = Object.keys(st);
+  const P = allPlayers().sort((a, b) => (a.num || '').localeCompare(b.num || '', 'ko', { numeric: true }));
+  const rows = [['번호', '이름', '모둠', '맞힌 문제', '푼 문제', '정답률(%)', '받은 점수', ...units.map(u => unitName(u) + ' 정답률(%)')].join('\t')];
+  P.forEach(p => {
+    const it = quizItems(c, p.pid).filter(x => x.done), ok = it.filter(x => x.ok).length;
+    const per = units.map(u => { const L = it.filter(x => x.u === u); return L.length ? Math.round(L.filter(x => x.ok).length / L.length * 100) : ''; });
+    rows.push([p.num || '', p.name, p.team || '', ok, it.length, it.length ? Math.round(ok / it.length * 100) : '', pts[p.pid] || 0, ...per].join('\t'));
+  });
+  const txt = rows.join('\n');
+  const done = () => toast('결과를 복사했어요. 엑셀이나 구글 시트에 붙여넣기 하세요.', 2600);
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(txt).then(done).catch(() => fallbackCopy(txt, done)); else fallbackCopy(txt, done);
+}
+function fallbackCopy(txt, done){ const t = document.createElement('textarea'); t.value = txt; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); done(); } catch (e){ toast('복사하지 못했어요'); } t.remove(); }
+
+defGame({
+  id: 'quiz', no: 16, name: '반 전체 문제풀기', icon: '📝', type: 'all',
+  desc: '중1 단원별 단답형 문제를 풀어요. 다 같이 한 문제씩 풀거나, 각자 문제 세트를 풀 수 있어요.',
+  learn: '중1 전 단원 복습 (단원·난이도 선택, 선생님 문제 추가 가능)',
+  settings: [
+    { k: 'mode', label: '진행 방식', type: 'sel', def: 'all', opts: [['all', '다 같이 한 문제씩'], ['self', '각자 문제 세트']] },
+    { k: 'units', label: '단원 (여러 개 선택)', type: 'units', def: QU.map(u => u.k) },
+    { k: 'diff', label: '난이도', type: 'sel', def: 2, opts: [[1, '쉬움'], [2, '보통'], [3, '어려움']] },
+    { k: 'n', label: '문제 수', type: 'num', def: 10, min: 1, max: 50 },
+    { k: 'qtime', label: '문제당 시간(초) — 다 같이', type: 'num', def: 40, min: 10, max: 300 },
+    { k: 'time', label: '전체 시간(초) — 각자', type: 'num', def: 600, min: 60, max: 3600 },
+    { k: 'custom', label: '직접 문제 (선택) — 한 줄에 하나씩 "문제 | 정답 | 풀이". 입력하면 이 문제들로 진행해요', type: 'text', def: '' }
+  ],
+  useTimer: c => c.set.mode === 'self',
+  start(set, r){
+    if (set.mode === 'self'){ const cq = parseCustom(set.custom); return cq.length ? { mode: 'self', cq } : { mode: 'self' }; }
+    return { mode: 'all', qs: makeQs(set, r), i: 0, qs0: now() + 1000, rv: false };
+  },
+  isDone(c){ if (c.data.mode !== 'self') return false; const ps = activePlayers(); return ps.length > 0 && ps.every(p => c.ans[p.pid]?.done); },
+  countText(c){
+    const ps = activePlayers(), d = c.data;
+    if (d.mode === 'all') return `응답 ${ps.filter(p => c.ans[p.pid]?.['q' + d.i]).length} / ${ps.length}`;
+    return `끝낸 학생 ${ps.filter(p => c.ans[p.pid]?.done).length} / ${ps.length}`;
+  },
+  hostTick(c){
+    const d = c.data; if (d.mode !== 'all' || d.rv) return;
+    const ps = activePlayers(), all = ps.length > 0 && ps.every(p => c.ans[p.pid]?.['q' + d.i]), up = now() > d.qs0 + c.set.qtime * 1000;
+    if (up || all){ if (!S._rvAt) S._rvAt = now(); else if (up || now() - S._rvAt > 1200){ S._rvAt = 0; setData({ rv: true }); } } else S._rvAt = 0;
+  },
+  hostTickView(el, c){ const e = el && $('#qtm', el), d = c.data; if (e && d.mode === 'all') e.textContent = d.rv ? '' : '⏱ ' + Math.max(0, Math.ceil((d.qs0 + c.set.qtime * 1000 - now()) / 1000)) + '초'; },
+  playerTick(el, c){ const e = $('#pqt', el), d = c.data; if (e && d.mode === 'all') e.textContent = d.rv ? '' : '⏱ ' + Math.max(0, Math.ceil((d.qs0 + c.set.qtime * 1000 - now()) / 1000)) + '초'; },
+  hostView(el, c){
+    const d = c.data, ps = activePlayers();
+    if (d.mode === 'self'){
+      const N = d.cq ? d.cq.length : +c.set.n;
+      const rows = Object.keys(c.ans).concat(ps.map(p => p.pid)).filter((v, i, a) => a.indexOf(v) === i && c.players[v])
+        .map(pid => ({ pid, a: c.ans[pid] || {} })).sort((x, y) => (y.a.ok || 0) - (x.a.ok || 0) || (y.a.n || 0) - (x.a.n || 0));
+      el.innerHTML = `<div class="card"><table class="lb"><tr><th></th><th>이름</th><th>진행</th><th>맞힘</th><th style="width:40%"></th></tr>${rows.map((r, i) => {
+        const n = r.a.n || 0, ok = r.a.ok || 0;
+        return `<tr><td>${i + 1}</td><td>${esc(nm(r.pid))} ${r.a.done ? '✅' : ''}</td><td>${n} / ${N}</td><td class="n">${ok}</td><td><div style="background:#eee;border-radius:6px;height:14px;overflow:hidden;display:flex"><div style="width:${ok / N * 100}%;background:var(--green)"></div><div style="width:${(n - ok) / N * 100}%;background:#f4a3a8"></div></div></td></tr>`;
+      }).join('')}</table><p class="muted">초록 = 맞힘, 빨강 = 틀림 · 모두 끝내거나 시간이 끝나면 자동으로 마감돼요</p></div>`;
+      return;
+    }
+    const q = d.qs[d.i], got = ps.filter(p => c.ans[p.pid]?.['q' + d.i]).length;
+    let body = '';
+    if (d.rv){
+      const L = Object.values(c.ans).map(a => a['q' + d.i]).filter(Boolean), ok = L.filter(a => a.ok).length, wrong = {};
+      L.filter(a => !a.ok).forEach(a => { const k = String(a.v).trim(); wrong[k] = (wrong[k] || 0) + 1; });
+      const W = Object.entries(wrong).sort((a, b) => b[1] - a[1]).slice(0, 6);
+      body = `<div class="card center" style="margin-top:12px;background:#eafff7"><div class="big">정답: <span style="color:var(--green)">${q.at}</span></div>${q.ex ? `<div style="font-size:22px;margin-top:6px">💡 ${q.ex}</div>` : ''}
+        <div class="muted" style="margin-top:8px">맞힌 학생 ${ok} / ${L.length}명</div></div>
+        ${W.length ? `<div class="card" style="margin-top:10px"><b>많이 나온 오답</b><div class="chips" style="margin-top:8px">${W.map(([v, n]) => `<span class="chip" style="font-size:18px">${esc(v)} <span class="muted">(${n}명)</span></span>`).join('')}</div></div>` : ''}
+        <div class="center" style="margin-top:12px">${d.i < d.qs.length - 1 ? `<button class="bigbtn blue" id="nq">다음 문제 ▶</button>` : `<button class="bigbtn green" id="fq">🏆 최종 결과</button>`}</div>`;
+    } else body = `<div class="center" style="margin-top:12px"><span class="stat">응답 ${got} / ${ps.length}</span> <button class="ghost" id="rvb">정답 공개</button></div>`;
+    el.innerHTML = `<div class="card"><div class="row"><span class="pill">문제 ${d.i + 1} / ${d.qs.length}</span><span class="pill b">${unitName(q.u)}</span><span class="timer" id="qtm"></span></div>
+      <div class="qtext big2">${q.q}</div></div>${body}`;
+    const rvb = $('#rvb', el); if (rvb) rvb.onclick = () => setData({ rv: true });
+    const nq = $('#nq', el); if (nq) nq.onclick = () => setData({ i: d.i + 1, qs0: now() + 500, rv: false });
+    const fq = $('#fq', el); if (fq) fq.onclick = () => finishRound();
+    this.hostTickView(el, c);
+  },
+  playerView(el, c){
+    const d = c.data;
+    if (d.mode === 'self') return this.selfView(el, c);
+    const q = d.qs[d.i], my = c.myAns?.['q' + d.i], key = `${c.g.rk}|${d.i}|${d.rv}|${my ? 1 : 0}`;
+    if (el.dataset.k === key) return; el.dataset.k = key;
+    let body;
+    if (d.rv) body = `<div class="center" style="margin-top:14px">${my ? (my.ok ? '<div class="big ok">✅ 정답!</div>' : `<div class="big bad">❌ 아쉬워요</div><div>내 답: ${esc(my.v)}</div>`) : '<div class="big bad">⏰ 시간 초과</div>'}
+      <div class="big" style="margin-top:8px">정답: ${q.at}</div>${q.ex ? `<div style="margin-top:6px">💡 ${q.ex}</div>` : ''}<p class="muted">다음 문제를 기다려요</p></div>`;
+    else if (my) body = `<div class="center" style="margin-top:14px"><div class="big">제출했어요: ${esc(my.v)}</div><p class="muted">정답 공개를 기다려요</p></div>`;
+    else body = ansInputHTML();
+    el.innerHTML = `<div class="center muted">문제 ${d.i + 1} / ${d.qs.length} · ${unitName(q.u)} <span class="timer" id="pqt"></span></div><div class="card" style="margin-top:8px"><div class="qtext">${q.q}</div>${body}</div>`;
+    if (!d.rv && !my) bindAnsInput(el, v => roomRef(`answers/r${c.g.rk}/${S.pid}/q${d.i}`).set({ v, ok: checkAns(v, q), t: now() }));
+    this.playerTick(el, c);
+  },
+  selfView(el, c){
+    const rk = c.g.rk, d = c.data;
+    if (!S._qz || S._qz.rk !== rk || S._qz.pid !== S.pid){
+      const r = rng((hashStr(S.pid) ^ c.g.seed) >>> 0);
+      S._qz = { rk, pid: S.pid, qs: d.cq ? shuffle(d.cq, r) : makeQs(c.set, r), fb: null };
+    }
+    const Z = S._qz, a = c.myAns || {}, k = a.n || 0, N = Z.qs.length;
+    const key = `${rk}|${k}|${Z.fb ? Z.fb.k : '-'}`;
+    if (el.dataset.k === key) return; el.dataset.k = key;
+    if (Z.fb && Z.fb.k === k - 1){
+      const f = Z.fb;
+      el.innerHTML = `<div class="center muted">${k} / ${N} 문제</div><div class="card center" style="margin-top:8px;background:${f.ok ? '#eafff7' : '#fff1f1'}">
+        <div class="huge">${f.ok ? '⭕' : '❌'}</div><div class="big">${f.ok ? '정답!' : '아쉬워요'}</div>
+        ${f.ok ? '' : `<div>내 답: ${esc(f.v)}</div><div class="big" style="margin-top:6px">정답: ${f.q.at}</div>`}${f.q.ex ? `<div style="margin-top:6px">💡 ${f.q.ex}</div>` : ''}
+        <button class="bigbtn blue" id="nx" style="margin-top:14px">${k >= N ? '결과 보기' : '다음 문제 ▶'}</button></div>`;
+      const nx = $('#nx', el); nx.onclick = () => { Z.fb = null; el.dataset.k = ''; this.selfView(el, ctx()); }; setTimeout(() => nx.focus(), 50);
+      return;
+    }
+    if (k >= N){
+      const wrong = Object.entries(a.items || {}).filter(([, x]) => !x.ok).map(([qk, x]) => ({ q: Z.qs[+qk.slice(1)], v: x.v }));
+      el.innerHTML = `<div class="card center"><div class="huge">🎉</div><div class="big">맞힌 문제 ${a.ok || 0} / ${N}</div><p class="muted">선생님이 마감하면 점수가 들어가요</p></div>
+        ${wrong.length ? `<div class="card" style="margin-top:10px"><b>틀린 문제 다시 보기</b>${wrong.map(w => `<div style="border-top:1px dashed var(--line);padding:8px 0"><div>${w.q?.q || ''}</div><div class="muted">내 답 ${esc(w.v)} → 정답 <b>${w.q?.at}</b>${w.q?.ex ? ' · ' + w.q.ex : ''}</div></div>`).join('')}</div>` : ''}`;
+      return;
+    }
+    const q = Z.qs[k];
+    el.innerHTML = `<div class="center muted">${k + 1} / ${N} 문제 · ${unitName(q.u)} · 맞힘 ${a.ok || 0}</div><div class="card" style="margin-top:8px"><div class="qtext">${q.q}</div>${ansInputHTML()}</div>`;
+    bindAnsInput(el, v => {
+      const ok = checkAns(v, q); Z.fb = { k, ok, v, q };
+      roomRef(`answers/r${rk}/${S.pid}`).update({ [`items/q${k}`]: { v, ok, u: q.u }, n: k + 1, ok: (a.ok || 0) + (ok ? 1 : 0), N, done: k + 1 >= N, t: now() });
+    });
+  },
+  finish(c){
+    const d = c.data, pts = {};
+    if (d.mode === 'all'){
+      d.qs.slice(0, d.i + 1).forEach((q, i) => {
+        const L = Object.entries(c.ans).map(([pid, a]) => ({ pid, ...(a['q' + i] || {}) })).filter(x => x.ok && c.players[x.pid]).sort((a, b) => a.t - b.t);
+        L.forEach((x, j) => { pts[x.pid] = (pts[x.pid] || 0) + 5 + Math.max(1, Math.round(5 * (1 - j / L.length))); });
+      });
+    } else Object.entries(c.ans).forEach(([pid, a]) => { if (c.players[pid] && a.N) pts[pid] = Math.round((a.ok || 0) / a.N * 10); });
+    return { pts, info: {} };
+  },
+  hostResult(el, c){
+    const d = c.data, st = quizUnitStats(c);
+    const unitRows = Object.entries(st).map(([u, s]) => `<tr><td>${unitName(u)}</td><td class="n">${s.ok} / ${s.n}</td><td class="n">${Math.round(s.ok / s.n * 100)}%</td></tr>`).join('');
+    let qRows = '';
+    if (d.mode === 'all'){
+      qRows = `<div class="card" style="margin-top:10px"><b>문제별 정답률</b><table class="lb">${d.qs.slice(0, d.i + 1).map((q, i) => {
+        const L = Object.values(c.ans).map(a => a['q' + i]).filter(Boolean), ok = L.filter(a => a.ok).length;
+        return `<tr><td>${i + 1}</td><td style="font-size:14px">${q.q.replace(/<table[\s\S]*<\/table>/, '[표]').replace(/<[^>]+>/g, ' ').slice(0, 60)}</td><td>${q.at}</td><td class="n">${L.length ? Math.round(ok / L.length * 100) : 0}%</td></tr>`;
+      }).join('')}</table></div>`;
+    }
+    el.innerHTML = `<div class="row" style="align-items:flex-start"><div class="card grow"><b>단원별 정답률</b><table class="lb">${unitRows || '<tr><td class="muted">응답이 없어요</td></tr>'}</table></div>
+      <div class="card" style="width:300px"><button class="bigbtn blue" id="exp" style="width:100%">📋 결과 복사 (엑셀용)</button><p class="muted" style="font-size:14px">학생별 맞힌 수·정답률·단원별 정답률을 표로 복사해요.</p></div></div>${qRows}`;
+    $('#exp', el).onclick = () => quizExport(c);
+  }
+});
+
 GAMES.sort((a, b) => a.no - b.no);
 
 /* =========================================================
@@ -1151,9 +1612,10 @@ function hostTick(){
   updateTimers();
   if (!isPrimary()) return;
   if (c.def.hostTick) c.def.hostTick(c);
-  if (!c.def.noTimer && c.set.time && now() > c.g.startAt + c.set.time * 1000 + 300) { finishRound(); return; }
+  if (!c.def.noTimer && (!c.def.useTimer || c.def.useTimer(c)) && c.set.time && now() > c.g.startAt + c.set.time * 1000 + 300) { finishRound(); return; }
   let done = false;
-  if (c.def.type === 'pair'){ const P = Object.values(c.pairs); done = P.length > 0 && P.every(p => p.winner); }
+  if (c.def.isDone) done = c.def.isDone(c);
+  else if (c.def.type === 'pair'){ const P = Object.values(c.pairs); done = P.length > 0 && P.every(p => p.winner); }
   else if (c.def.allDone) done = c.def.allDone(c) && (activePlayers().every(p => c.ans[p.pid]) || now() > c.g.startAt + 4000 + (c.set.n * c.set.iv + 5) * 1000);
   else if (c.def.autoAll){ const ps = activePlayers(); done = ps.length > 0 && ps.every(p => c.ans[p.pid]); }
   else if (c.def.canFinish) done = c.def.canFinish(c);
@@ -1162,7 +1624,7 @@ function hostTick(){
 }
 function updateTimers(){
   const els = $$('[data-timer]'); if (!els.length) return; const c = ctx(); let txt = '';
-  if (c.g && c.g.phase === 'play' && c.set.time && !c.def?.noTimer){ const left = Math.max(0, Math.ceil((c.g.startAt + c.set.time * 1000 - now()) / 1000)); txt = '⏱ ' + left + '초'; }
+  if (c.g && c.g.phase === 'play' && c.set.time && !c.def?.noTimer && (!c.def.useTimer || c.def.useTimer(c))){ const left = Math.max(0, Math.ceil((c.g.startAt + c.set.time * 1000 - now()) / 1000)); txt = '⏱ ' + left + '초'; }
   els.forEach(e => { if (e.textContent !== txt) e.textContent = txt; });
 }
 setInterval(hostTick, 250);
@@ -1264,7 +1726,35 @@ function listenRoom(code){
   const cb = ref.on('value', s => { S.R = s.val(); render(); });
   S.unsub = () => ref.off('value', cb);
 }
-function enterHost(code){ S.role = 'host'; S.code = code; S.viewKey = null; history.replaceState(null, '', location.pathname); listenRoom(code); }
+function enterHost(code){ S.role = 'host'; S.code = code; S.viewKey = null; history.replaceState(null, '', location.pathname); setSess({ role: 'host', code }); armBack(); listenRoom(code); }
+function startPlayer(code, pid){
+  S.role = 'player'; S.code = code; S.pid = pid; S.viewKey = null;
+  const me = db.ref(`rooms/${code}/players/${pid}/online`);
+  db.ref('.info/connected').on('value', s => { if (s.val() && S.role === 'player' && S.pid === pid){ me.onDisconnect().set(false); me.set(true); } });
+  setSess({ role: 'player', code, pid }); armBack(); listenRoom(code);
+}
+/* ---------- 뒤로가기 경고 · 새로고침 재입장 ---------- */
+function getSess(){ try { return JSON.parse(sessionStorage.getItem('mm_sess')); } catch (e){ return null; } }
+function setSess(o){ try { o ? sessionStorage.setItem('mm_sess', JSON.stringify(o)) : sessionStorage.removeItem('mm_sess'); } catch (e){} }
+function armBack(){ if (S._armed) return; try { history.pushState({ mm: 1 }, ''); } catch (e){} S._armed = true; }
+window.addEventListener('popstate', () => {
+  if (!S.role) return;
+  S._armed = false;
+  if ($('#leaveBox')) return;
+  const m = document.createElement('div'); m.className = 'modal'; m.id = 'leaveBox';
+  m.innerHTML = `<div class="card center" style="max-width:440px"><div class="huge">🚪</div><h2>게임에서 나갈까요?</h2>
+    <p class="muted">${S.role === 'host' ? '선생님 화면을 나가도 방은 그대로 남아요.<br>이름 "선생님", 번호 "0000", 방 번호 ' + S.code + '로 다시 들어올 수 있어요.' : '나가도 점수는 남아 있어요.<br>방 번호 ' + S.code + '와 같은 이름으로 다시 들어올 수 있어요.'}</p>
+    <div class="row" style="justify-content:center"><button class="green bigbtn" id="stay">계속하기</button><button class="ghost" id="leave">나가기</button></div></div>`;
+  document.body.appendChild(m);
+  $('#stay', m).onclick = () => { m.remove(); armBack(); };
+  $('#leave', m).onclick = () => { m.remove(); leaveRoom(); };
+  setTimeout(() => $('#stay', m)?.focus(), 50);
+});
+window.addEventListener('beforeunload', e => { if (S.role){ e.preventDefault(); e.returnValue = ''; } });
+function leaveRoom(msg, roomGone){
+  if (!roomGone && S.role === 'player' && S.code && S.pid) db.ref(`rooms/${S.code}/players/${S.pid}/online`).set(false);
+  if (S.unsub) S.unsub(); S.unsub = null; setSess(null); S._armed = false; S.R = null; renderHome(msg);
+}
 
 async function joinRoom(code, name, num, team){
   const m = (await db.ref(`rooms/${code}/meta`).get()).val();
@@ -1277,10 +1767,7 @@ async function joinRoom(code, name, num, team){
   else await pref.child(pid).update({ name, num, team, online: true });
   localStorage.setItem('mm_pid_' + code, pid);
   localStorage.setItem('mm_me', JSON.stringify({ name, num }));
-  S.role = 'player'; S.code = code; S.pid = pid; S.viewKey = null;
-  const me = pref.child(pid + '/online');
-  db.ref('.info/connected').on('value', s => { if (s.val() && S.role === 'player'){ me.onDisconnect().set(false); me.set(true); } });
-  listenRoom(code);
+  startPlayer(code, pid);
 }
 
 /* ---------- 점수판 ---------- */
@@ -1313,7 +1800,7 @@ function myRank(){
 function joinURL(){ return location.origin + location.pathname + '?room=' + S.code; }
 function renderHost(force){
   const R = S.R;
-  if (!R || !R.meta){ if (S.unsub) S.unsub(); renderHome('방이 닫혔어요.'); return; }
+  if (!R || !R.meta){ leaveRoom('방이 닫혔어요.', true); return; }
   const c = ctx();
   if (!$('#hostroot')){
     app.innerHTML = `<div id="hostroot"><div class="topbar">
@@ -1326,7 +1813,7 @@ function renderHost(force){
     $('#blb').onclick = () => modal(`<h2>🏆 점수판</h2>${leaderboardHTML()}`);
     $('#bmg').onclick = () => openManage();
     $('#bprim').onclick = () => { if (confirm('이 기기를 주 진행 화면으로 바꿀까요?\n(주사위 굴리기·시간 마감 같은 자동 진행을 이 기기가 맡아요)')) roomRef('meta/primary').set(DEV); };
-    $('#bend').onclick = async () => { if (!confirm('방을 닫을까요? 학생들은 모두 나가게 되고, 점수도 지워져요.')) return; if (S.unsub) S.unsub(); await roomRef().remove(); S.role = null; renderHome(); };
+    $('#bend').onclick = async () => { if (!confirm(`${S.code}번 방을 닫을까요?\n\n학생들은 모두 나가게 되고, 점수와 기록이 모두 지워져요.\n(되돌릴 수 없어요)`)) return; const code = S.code; if (S.unsub) S.unsub(); S.unsub = null; await db.ref('rooms/' + code).remove(); leaveRoom(); };
   }
   $('#hc').textContent = S.code; $('#hl').textContent = joinURL();
   $('#hcnt').textContent = `👥 접속 ${activePlayers().length}명`;
@@ -1358,12 +1845,14 @@ function hostSetup(main, c, first){
   main.innerHTML = `<div class="card" style="max-width:760px;margin:0 auto">
     <div class="row"><span style="font-size:50px">${def.icon}</span><div><div class="big">${def.no}. ${def.name}</div><span class="pill ${def.type === 'pair' ? 'b' : ''}">${def.type === 'pair' ? '1:1 짝 게임 (자동으로 짝을 지어요)' : '반 전체가 함께'}</span></div></div>
     <p style="font-size:20px">${def.desc}</p><p>📚 <b>배우는 것:</b> ${def.learn}</p>
-    <div class="col" style="margin:14px 0">${(def.settings || []).map(s => `<label class="row"><span style="width:220px">${s.label}</span>${s.type === 'sel' ? `<select data-k="${s.k}">${s.opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(c.set[s.k]) ? 'selected' : ''}>${l}</option>`).join('')}</select>` : `<input data-k="${s.k}" type="number" step="any" min="${s.min}" max="${s.max}" value="${c.set[s.k]}" style="width:120px">`}</label>`).join('')}</div>
+    <div class="col" style="margin:14px 0">${(def.settings || []).map(s => s.type === 'units' ? `<div><div style="margin-bottom:6px">${s.label}</div><div class="chips">${QU.map(u => `<label class="ucheck"><input type="checkbox" data-u="${u.k}" ${(c.set.units || []).includes(u.k) ? 'checked' : ''}>${u.n}</label>`).join('')}</div><div style="margin-top:6px"><button class="ghost sm" id="uall">모두 선택</button> <button class="ghost sm" id="unone">모두 해제</button></div></div>` : s.type === 'text' ? `<div><div style="margin-bottom:6px">${s.label}</div><textarea data-k="${s.k}" placeholder="예) 12와 18의 최대공약수는? | 6 | 12=2²×3, 18=2×3²">${esc(c.set[s.k] || '')}</textarea></div>` : `<label class="row"><span style="width:220px">${s.label}</span>${s.type === 'sel' ? `<select data-k="${s.k}">${s.opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(c.set[s.k]) ? 'selected' : ''}>${l}</option>`).join('')}</select>` : `<input data-k="${s.k}" type="number" step="any" min="${s.min}" max="${s.max}" value="${c.set[s.k]}" style="width:120px">`}</label>`).join('')}</div>
     <div class="row"><button class="bigbtn green" id="st">▶ 시작</button><button class="ghost" id="bk">← 게임 목록</button></div></div>`;
   $('#bk', main).onclick = backToLobby;
+  if ($('#uall', main)){ $('#uall', main).onclick = () => $$('[data-u]', main).forEach(x => x.checked = true); $('#unone', main).onclick = () => $$('[data-u]', main).forEach(x => x.checked = false); }
   $('#st', main).onclick = () => {
     const set = {};
-    (def.settings || []).forEach(s => { const el = $(`[data-k="${s.k}"]`, main); let v = el.value; if (s.type === 'num'){ v = +v; if (isNaN(v)) v = s.def; v = Math.min(s.max, Math.max(s.min, v)); } else if (typeof s.def === 'number') v = +v; set[s.k] = v; });
+    if (def.settings?.some(s => s.type === 'units')){ set.units = $$('[data-u]', main).filter(x => x.checked).map(x => x.dataset.u); const hasCustom = (def.settings.find(s => s.type === 'text') && $('textarea[data-k]', main)?.value.trim()); if (!set.units.length && !hasCustom){ toast('단원을 하나 이상 골라 주세요'); return; } }
+    (def.settings || []).filter(s => s.type !== 'units').forEach(s => { const el = $(`[data-k="${s.k}"]`, main); let v = el.value; if (s.type === 'num'){ v = +v; if (isNaN(v)) v = s.def; v = Math.min(s.max, Math.max(s.min, v)); } else if (typeof s.def === 'number') v = +v; set[s.k] = v; });
     startRound(set);
   };
 }
@@ -1385,7 +1874,7 @@ function hostPlay(main, c, first){
     return;
   }
   const n = Object.keys(c.ans).length, tot = activePlayers().length;
-  $('#cnt', main).textContent = `제출 ${n} / ${tot}`;
+  $('#cnt', main).textContent = def.countText ? def.countText(c) : `제출 ${n} / ${tot}`;
   def.hostView.call(def, body, c, first);
 }
 function hostResultView(main, c, first){
@@ -1420,9 +1909,9 @@ function openManage(){
 /* ---------- 학생 화면 ---------- */
 function renderPlayer(force){
   const R = S.R;
-  if (!R || !R.meta || !R.meta.open){ if (S.unsub) S.unsub(); renderHome('방이 닫혔어요. 다음에 또 만나요!'); return; }
+  if (!R || !R.meta || !R.meta.open){ leaveRoom('방이 닫혔어요. 다음에 또 만나요!', true); return; }
   const meP = R.players?.[S.pid];
-  if (!meP || meP.kicked){ if (S.unsub) S.unsub(); localStorage.removeItem('mm_pid_' + S.code); renderHome('선생님이 방에서 내보냈어요. 이름을 확인하고 다시 들어와 주세요.'); return; }
+  if (!meP || meP.kicked){ localStorage.removeItem('mm_pid_' + S.code); S.role = null; leaveRoom('선생님이 방에서 내보냈어요. 이름을 확인하고 다시 들어와 주세요.'); return; }
   const c = ctx();
   if (!$('#playroot')){
     app.innerHTML = `<div id="playroot"><div class="phead"><div><b id="pn"></b> <span class="muted" style="color:#ccc" id="pt"></span></div><div><span id="ps" style="font-weight:900;font-size:20px"></span> <span class="timer" data-timer style="color:#ffb703"></span></div></div><div class="pbody" id="pmain"></div></div>`;
@@ -1462,8 +1951,21 @@ function renderPlayer(force){
   def.playerView.call(def, body, c, first || force === true);
 }
 
-/* 시작 */
-renderHome();
+/* 시작: 새로고침이면 같은 방으로 자동 재입장 */
+(async () => {
+  const ss = getSess();
+  if (ss && ss.code){
+    try {
+      const m = (await db.ref(`rooms/${ss.code}/meta`).get()).val();
+      if (m && m.open){
+        if (ss.role === 'host'){ enterHost(ss.code); return; }
+        if (ss.role === 'player' && ss.pid){ const pl = (await db.ref(`rooms/${ss.code}/players/${ss.pid}`).get()).val(); if (pl && !pl.kicked){ startPlayer(ss.code, ss.pid); return; } }
+      }
+    } catch (e){}
+    setSess(null);
+  }
+  renderHome();
+})();
 </script>
 </body>
 </html>
