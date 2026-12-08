@@ -873,49 +873,181 @@ defGame({
   hostResult: (el, c) => el.innerHTML = raceResultHTML(c)
 });
 
-/* ---------- 11. 어림 대결 ---------- */
+/* ---------- 11. 어림 대결 (여러 종류 · 연속 진행) ---------- */
+const fmtN = n => Number(n).toLocaleString('ko-KR');
+function parseBig(s){
+  s = String(s ?? '').replace(/[\s,]/g, '').replace(/[−–—]/g, '-').replace(/[°%개칸도]$/, '');
+  if (!s) return NaN;
+  if (/^-?\d+(\.\d+)?$/.test(s)) return +s;
+  let neg = false; if (s.startsWith('-')){ neg = true; s = s.slice(1); }
+  const re = /(\d+(?:\.\d+)?)?(억|만|천|백|십)?/g; let total = 0, sect = 0, used = 0, m;
+  const SM = { 천: 1000, 백: 100, 십: 10 }, BG = { 억: 1e8, 만: 1e4 };
+  while ((m = re.exec(s)) && m[0]){
+    used += m[0].length; const n = m[1] !== undefined ? +m[1] : null, u = m[2];
+    if (!u) sect += n;
+    else if (SM[u]) sect += (n ?? 1) * SM[u];
+    else { total += (sect + (n ?? (sect ? 0 : 1))) * BG[u]; sect = 0; }
+  }
+  if (used !== s.length) return NaN;
+  return (neg ? -1 : 1) * (total + sect);
+}
+const EST_KINDS = [
+  ['angle', '각의 크기'], ['dots', '점의 개수'], ['calc', '두 수의 곱'], ['addsub', '큰 수 덧셈·뺄셈'], ['mulmany', '여러 수의 곱'],
+  ['pow', '거듭제곱'], ['div', '나눗셈'], ['pct', '백분율'], ['sumseq', '연속한 수의 합'], ['length', '선분 길이'], ['area', '도형 넓이'], ['pie', '원그래프']
+];
+const EST_NAME = Object.fromEntries(EST_KINDS);
+const digitsTip = v => { const d = String(Math.round(Math.abs(v))).length; return `${d}자리 수 (약 ${fmtN(Number(Number(v).toPrecision(2)))})`; };
+function estMake(kind, r, diff){
+  const D = +diff || 2;
+  switch (kind){
+    case 'angle': { const deg = ri(r, 12, 170); return { kind, deg, rot: ri(r, 0, 359), ans: deg, show: 0, unit: '°', q: '이 각은 몇 도일까요?', tip: '직각(90°)과 평각(180°)을 기준으로 생각해 보세요.' }; }
+    case 'dots': { const n = ri(r, 35, 60 + 40 * D); return { kind, n, seed: ri(r, 1, 1e9), ans: n, show: 6, q: '점이 몇 개일까요?', tip: '10개쯤 묶음이 몇 개인지 세어 보세요.' }; }
+    case 'calc': { const a = ri(r, 21, 98), b = ri(r, 12, 89), A = Math.round(a / 10) * 10, B = Math.round(b / 10) * 10;
+      return { kind, ans: a * b, show: 5, q: '곱은 얼마쯤일까요?', expr: `${a} × ${b}`, tip: `${a} × ${b} ≈ ${A} × ${B} = ${fmtN(A * B)}` }; }
+    case 'addsub': { const k = ri(r, 3, D >= 2 ? 4 : 3), lo = D >= 3 ? 10000 : 1000, hi = D >= 2 ? 99999 : 9999; let t, v;
+      do { t = Array.from({ length: k }, (_, i) => ({ s: i === 0 ? 1 : (r() < .5 ? 1 : -1), n: ri(r, lo, D >= 3 && i === 0 ? 999999 : hi) })); v = sum(t.map(x => x.s * x.n)); } while (v <= 0);
+      const unit = 10 ** (String(lo).length - 1), rv = sum(t.map(x => x.s * Math.round(x.n / unit) * unit));
+      return { kind, ans: v, show: 6, q: '계산 결과는 얼마쯤일까요?', expr: t.map((x, i) => (i ? (x.s > 0 ? ' + ' : ' − ') : '') + fmtN(x.n)).join(''), tip: `${fmtN(unit)}의 자리에서 반올림하면 ${t.map((x, i) => (i ? (x.s > 0 ? ' + ' : ' − ') : '') + fmtN(Math.round(x.n / unit) * unit)).join('')} = ${fmtN(rv)}` }; }
+    case 'mulmany': {
+      let nums;
+      if (r() < .5){ const st = ri(r, 6, 12), len = ri(r, 4, D >= 2 ? 6 : 4); nums = Array.from({ length: len }, (_, i) => st - i).filter(x => x > 1); }
+      else nums = Array.from({ length: ri(r, 3, D >= 2 ? 4 : 3) }, () => ri(r, 6, 10 + 10 * D));
+      const v = nums.reduce((a, b) => a * b, 1);
+      return { kind, ans: v, show: 7, q: '곱은 얼마쯤일까요?', expr: nums.join(' × '), tip: `답은 ${digitsTip(v)} · 10 가까운 수끼리 묶어 어림해 보세요` }; }
+    case 'pow': { const [b, lo, hi] = pick(r, [[2, 10, 16 + 4 * D], [3, 6, 8 + 2 * D], [5, 4, 6 + D], [11, 3, 4 + D]]); const e = ri(r, lo, hi), v = b ** e;
+      return { kind, ans: v, show: 4, q: '값은 얼마쯤일까요?', expr: `${b}<sup>${e}</sup>`, tip: b === 2 ? `2<sup>10</sup> = 1,024 ≈ 1,000 을 이용해요 → 답은 ${digitsTip(v)}` : `답은 ${digitsTip(v)}` }; }
+    case 'div': { const b = ri(r, 12, 89), a = ri(r, 10000, D >= 2 ? 999999 : 99999), v = Math.round(a / b), A = +(+a).toPrecision(2), B = Math.round(b / 10) * 10;
+      return { kind, ans: v, show: 5, q: '몫은 얼마쯤일까요? (반올림)', expr: `${fmtN(a)} ÷ ${b}`, tip: `${fmtN(A)} ÷ ${B} ≈ ${fmtN(Math.round(A / B))}` }; }
+    case 'pct': { const N = ri(r, 1000, D >= 2 ? 99999 : 9999), p = ri(r, 7, 93), v = Math.round(N * p / 100);
+      return { kind, ans: v, show: 5, q: '값은 얼마쯤일까요? (반올림)', expr: `${fmtN(N)}의 ${p}%`, tip: `10%는 ${fmtN(Math.round(N / 10))}, 1%는 약 ${fmtN(Math.round(N / 100))} → 조합해서 어림해요` }; }
+    case 'sumseq': { let a = 1, b; if (D >= 2 && r() < .5){ a = ri(r, 10, 60); b = a + ri(r, 30, 150); } else b = ri(r, 30, 100 + 50 * D);
+      const n = b - a + 1, v = (a + b) * n / 2;
+      return { kind, ans: v, show: 5, q: '합은 얼마쯤일까요?', expr: `${a} + ${a + 1} + ${a + 2} + … + ${b}`, tip: `(처음 수 + 끝 수) × 개수 ÷ 2 = (${a} + ${b}) × ${n} ÷ 2 = ${fmtN(v)}` }; }
+    case 'length': { const k = Math.round((3 + r() * (6 + 3 * D)) * 10) / 10; return { kind, k, ang: ri(r, -30, 30), ans: k, show: 6, q: '긴 선분은 기준 막대 몇 칸일까요? (소수 한 자리까지)', tip: '기준 막대를 머릿속으로 이어 붙여 세어 보세요.' }; }
+    case 'area': { const rx = ri(r, 4, 9 + D) / 2, ry = r() < .5 ? rx : ri(r, 4, 9 + D) / 2, v = Math.round(Math.PI * rx * ry);
+      return { kind, rx, ry, ans: v, show: 6, q: '색칠한 도형의 넓이는 모눈 몇 칸쯤일까요?', tip: rx === ry ? `반지름 ${rx}칸인 원 → π × ${rx}² ≈ ${v}칸` : `가로 반지름 ${rx}, 세로 반지름 ${ry} → π × ${rx} × ${ry} ≈ ${v}칸 (직사각형 ${rx * 2}×${ry * 2} = ${rx * ry * 4}칸의 약 3/4)` }; }
+    case 'pie': { const p = ri(r, 5, 70), rest = 100 - p, k = ri(r, 2, 3), cuts = Array.from({ length: k - 1 }, () => ri(r, 5, rest - 5)).sort((a, b) => a - b);
+      const parts = []; let prev = 0; for (const c2 of cuts){ parts.push(c2 - prev); prev = c2; } parts.push(rest - prev);
+      return { kind, p, parts: parts.filter(x => x > 0), rot: ri(r, 0, 359), ans: p, show: 0, unit: '%', q: '주황색 조각은 전체의 몇 %일까요?', tip: '반원은 50%, 직각 조각은 25%예요.' }; }
+  }
+}
+function lengthSVG(k, ang){
+  const u = 34, L = k * u, cx = 300, cy = 165, rad = ang * Math.PI / 180, dx = Math.cos(rad) * L / 2, dy = Math.sin(rad) * L / 2;
+  return `<svg viewBox="0 0 600 280" class="fig" style="max-width:600px;background:#fff;border-radius:14px">
+    <line x1="30" y1="40" x2="${30 + u}" y2="40" stroke="#2a9d8f" stroke-width="10" stroke-linecap="butt"/><text x="${30 + u + 10}" y="46" font-size="18" fill="#2a9d8f" font-weight="700">← 기준 1칸</text>
+    <line x1="${(cx - dx).toFixed(1)}" y1="${(cy - dy).toFixed(1)}" x2="${(cx + dx).toFixed(1)}" y2="${(cy + dy).toFixed(1)}" stroke="#e63946" stroke-width="10" stroke-linecap="round"/></svg>`;
+}
+function areaSVG(rx, ry){
+  const c = 22, N = 14, S = c * N, cx = S / 2, cy = S / 2;
+  let g = `<rect width="${S}" height="${S}" fill="#fff"/>`;
+  for (let i = 0; i <= N; i++) g += `<line x1="${i * c}" y1="0" x2="${i * c}" y2="${S}" stroke="#dfe7ef"/><line x1="0" y1="${i * c}" x2="${S}" y2="${i * c}" stroke="#dfe7ef"/>`;
+  g += `<ellipse cx="${cx}" cy="${cy}" rx="${rx * c}" ry="${ry * c}" fill="rgba(255,107,53,.45)" stroke="#ff6b35" stroke-width="3"/>`;
+  g += `<rect x="0" y="0" width="${c}" height="${c}" fill="#2a9d8f"/>`;
+  return `<svg viewBox="0 0 ${S} ${S}" class="fig" style="max-width:360px">${g}</svg><div class="muted center" style="font-size:14px">초록 칸 = 1칸</div>`;
+}
+function pieSVG(p, parts, rot){
+  const R = 120, cx = 140, cy = 140, pt = a => [(cx + R * Math.cos((a - 90) * Math.PI / 180)).toFixed(1), (cy + R * Math.sin((a - 90) * Math.PI / 180)).toFixed(1)];
+  const sl = (a0, a1, f) => { const [x0, y0] = pt(a0), [x1, y1] = pt(a1); return `<path d="M${cx},${cy} L${x0},${y0} A${R},${R} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1},${y1} Z" fill="${f}" stroke="#fff" stroke-width="3"/>`; };
+  let a = rot, g = sl(a, a + p * 3.6, '#ff6b35'); a += p * 3.6;
+  const greys = ['#cfd6e4', '#b7c1d6', '#e3e8f1'];
+  parts.forEach((q, i) => { g += sl(a, a + q * 3.6, greys[i % 3]); a += q * 3.6; });
+  return `<svg viewBox="0 0 280 280" class="fig" style="max-width:320px">${g}</svg>`;
+}
+function estFigure(q, hidden){
+  if (hidden) return `<div class="center" style="padding:40px"><div class="huge">🙈</div><div class="big">사라졌어요!</div></div>`;
+  switch (q.kind){
+    case 'angle': return angleSVG(q.deg, q.rot);
+    case 'dots': return dotsSVG(q.n, q.seed);
+    case 'length': return lengthSVG(q.k, q.ang);
+    case 'area': return areaSVG(q.rx, q.ry);
+    case 'pie': return pieSVG(q.p, q.parts, q.rot);
+    default: return `<div class="center" style="padding:24px 0;font-size:${q.expr.length > 30 ? 2.2 : q.expr.length > 18 ? 3 : 4}em;font-weight:900;line-height:1.3;word-break:keep-all">${q.expr}</div>`;
+  }
+}
+const estHidden = (c, q) => { const d = c.data; return !d.rv && q.show > 0 && now() > d.qs0 + q.show * (+c.set.sm || 1) * 1000; };
+const estAns = (c, i) => Object.entries(c.ans).map(([pid, a]) => ({ pid, ...(a['q' + i] || {}) })).filter(x => x.v !== undefined && c.players[x.pid]);
+const errPct = (v, ans) => ans ? Math.abs(v - ans) / Math.abs(ans) * 100 : Math.abs(v - ans);
+const fmtPct = p => (p < 10 ? p.toFixed(1) : Math.round(p)) + '%';
 defGame({
   id: 'est', no: 11, name: '어림 대결', icon: '📏', type: 'all',
-  desc: '각의 크기, 점의 개수, 곱셈 결과를 잠깐 보고 어림해요. 실제 값에 가장 가까운 사람이 이겨요.',
-  learn: '각도 감각, 어림셈, 오차',
-  settings: [{ k: 'kind', label: '문제 종류', type: 'sel', def: 'mix', opts: [['mix', '섞어서'], ['angle', '각의 크기'], ['dots', '점의 개수'], ['calc', '곱셈 어림']] }, { k: 'show', label: '보여주는 시간(초, 점·곱셈)', type: 'num', def: 6, min: 2, max: 30 }, T_SET(30)],
+  desc: '각도, 점 개수, 큰 수 계산, 거듭제곱, 넓이, 원그래프 등을 잠깐 보고 어림해요. 실제 값에 가장 가까운 사람이 이겨요.',
+  learn: '수 감각과 어림셈, 오차와 오차율',
+  settings: [
+    { k: 'kinds', label: '문제 종류 (여러 개 선택)', type: 'checks', def: EST_KINDS.map(x => x[0]), opts: EST_KINDS },
+    { k: 'n', label: '연속 문제 수', type: 'num', def: 5, min: 1, max: 20 },
+    { k: 'diff', label: '난이도', type: 'sel', def: 2, opts: [[1, '쉬움'], [2, '보통'], [3, '어려움']] },
+    { k: 'sm', label: '보여 주는 시간', type: 'sel', def: 1, opts: [[0.6, '짧게'], [1, '보통'], [1.6, '길게']] },
+    { k: 'qtime', label: '문제당 답할 시간(초)', type: 'num', def: 25, min: 8, max: 120 }
+  ],
+  noTimer: true,
   start(set, r){
-    const kinds = ['angle', 'dots', 'calc']; const kind = set.kind === 'mix' ? kinds[ri(r, 0, 2)] : set.kind;
-    if (kind === 'angle'){ const deg = ri(r, 12, 170); return { kind, deg, rot: ri(r, 0, 359), ans: deg }; }
-    if (kind === 'dots'){ const n = ri(r, 35, 140); return { kind, n, seed: ri(r, 1, 1e9), ans: n }; }
-    const a = ri(r, 21, 98), b = ri(r, 12, 89); return { kind, a, b, ans: a * b };
+    const kinds = (set.kinds && set.kinds.length ? set.kinds : EST_KINDS.map(x => x[0])).filter(k => EST_NAME[k]);
+    const qs = []; let order = [];
+    for (let i = 0; i < Math.max(1, +set.n || 1); i++){ if (!order.length) order = shuffle(kinds, r); qs.push(estMake(order.shift(), r, set.diff)); }
+    return { qs, i: 0, qs0: now() + 800, rv: false };
   },
-  figure(c){
-    const d = c.data, hidden = d.kind !== 'angle' && now() > c.g.startAt + c.set.show * 1000;
-    if (hidden) return `<div class="center" style="padding:40px"><div class="huge">🙈</div><div class="big">사라졌어요!</div></div>`;
-    if (d.kind === 'angle') return angleSVG(d.deg, d.rot);
-    if (d.kind === 'dots') return dotsSVG(d.n, d.seed);
-    return `<div class="center huge" style="padding:30px 0">${d.a} × ${d.b}</div>`;
+  countText(c){ const ps = activePlayers(), d = c.data; return `응답 ${ps.filter(p => c.ans[p.pid]?.['q' + d.i]).length} / ${ps.length}`; },
+  hostTick(c){
+    const d = c.data; if (d.rv) return;
+    const ps = activePlayers(), all = ps.length > 0 && ps.every(p => c.ans[p.pid]?.['q' + d.i]), up = now() > d.qs0 + c.set.qtime * 1000;
+    if (up || all){ if (!S._rvAt) S._rvAt = now(); else if (up || now() - S._rvAt > 2500){ S._rvAt = 0; setData({ rv: true }); } } else S._rvAt = 0;
   },
-  q(d){ return d.kind === 'angle' ? '이 각은 몇 도일까요?' : d.kind === 'dots' ? '점이 몇 개일까요?' : '곱은 얼마쯤일까요?'; },
+  tickUI(el, c){
+    const d = c.data, q = d.qs[d.i]; if (!el) return;
+    const t = $('#etm', el); if (t) t.textContent = d.rv ? '' : '⏱ ' + Math.max(0, Math.ceil((d.qs0 + c.set.qtime * 1000 - now()) / 1000)) + '초';
+    const fg = $('#efg', el), hid = estHidden(c, q), k = d.i + '|' + hid + '|' + d.rv;
+    if (fg && fg.dataset.k !== k){ fg.dataset.k = k; fg.innerHTML = estFigure(q, hid); }
+  },
+  hostTickView(el, c){ this.tickUI(el, c); },
+  playerTick(el, c){ this.tickUI(el, c); },
   hostView(el, c, first){
-    if (first) el.innerHTML = `<div class="card center"><div class="big">${this.q(c.data)}</div><div id="fg"></div></div>`;
-    const f = this.figure(c); const fg = $('#fg', el); if (fg && fg.dataset.k !== f.slice(0, 40)){ fg.innerHTML = f; fg.dataset.k = f.slice(0, 40); }
-  },
-  hostTickView(el, c){ if (el) this.hostView(el, c, false); },
-  playerView(el, c, first){
-    if (first){
-      el.innerHTML = `<div class="card center"><div class="big">${this.q(c.data)}</div><div id="fg"></div>
-      <div class="row" style="justify-content:center;margin-top:10px"><input id="v" type="number" style="width:150px;font-size:26px;text-align:center"><button class="green bigbtn" id="go">제출</button></div><p id="st"></p></div>`;
-      $('#go', el).onclick = () => { if ($('#v', el).value === '') return; submitAns({ v: +$('#v', el).value }); };
+    const d = c.data, q = d.qs[d.i], key = `${c.g.rk}|${d.i}|${d.rv}`;
+    if (el.dataset.k !== key){
+      el.dataset.k = key;
+      let body = '';
+      if (d.rv){
+        const L = estAns(c, d.i).sort((a, b) => Math.abs(a.v - q.ans) - Math.abs(b.v - q.ans));
+        body = `<div class="card center" style="margin-top:12px;background:#eafff7"><div class="big">정답: <span style="color:var(--green)">${fmtN(q.ans)}${q.unit || ''}</span></div><div style="font-size:20px;margin-top:6px">💡 ${q.tip}</div></div>
+          <div class="card" style="margin-top:10px"><b>가장 가까운 학생</b><table class="lb">${L.slice(0, 8).map((a, i) => `<tr><td>${i < 3 ? MEDAL[i] : i + 1}</td><td>${esc(nm(a.pid))}</td><td class="n">${fmtN(a.v)}</td><td class="n muted">오차율 ${fmtPct(errPct(a.v, q.ans))}</td></tr>`).join('') || '<tr><td class="muted">제출한 학생이 없어요</td></tr>'}</table></div>
+          <div class="center" style="margin-top:12px">${d.i < d.qs.length - 1 ? `<button class="bigbtn blue" id="enq">다음 문제 ▶</button>` : `<button class="bigbtn green" id="efq">🏆 최종 결과</button>`}</div>`;
+      } else body = `<div class="center" style="margin-top:12px"><button class="ghost" id="erv">정답 공개</button></div>`;
+      el.innerHTML = `<div class="card"><div class="row"><span class="pill">문제 ${d.i + 1} / ${d.qs.length}</span><span class="pill b">${EST_NAME[q.kind]}</span><span class="timer" id="etm"></span></div>
+        <div class="big center" style="margin-top:6px">${q.q}</div><div id="efg"></div></div>${body}`;
+      const rv = $('#erv', el); if (rv) rv.onclick = () => setData({ rv: true });
+      const nq = $('#enq', el); if (nq) nq.onclick = () => setData({ i: d.i + 1, qs0: now() + 500, rv: false });
+      const fq = $('#efq', el); if (fq) fq.onclick = () => finishRound();
     }
-    const f = this.figure(c); const fg = $('#fg', el); if (fg.dataset.k !== f.slice(0, 40)){ fg.innerHTML = f; fg.dataset.k = f.slice(0, 40); }
-    $('#st', el).textContent = c.myAns ? `제출: ${c.myAns.v} (바꿀 수 있어요)` : '';
+    this.tickUI(el, c);
   },
-  playerTickRender: true,
-  finish(c){ const ans = c.data.ans; const { pts } = rankPts(ansList(c), a => Math.abs(a.v - ans)); return { pts, info: {} }; },
+  playerView(el, c){
+    const d = c.data, q = d.qs[d.i], my = c.myAns?.['q' + d.i], key = `${c.g.rk}|${d.i}|${d.rv}`;
+    if (el.dataset.k !== key){
+      el.dataset.k = key;
+      let body;
+      if (d.rv) body = `<div class="center" style="margin-top:12px"><div class="big">정답: ${fmtN(q.ans)}${q.unit || ''}</div>${my ? `<div>내 답: ${fmtN(my.v)} · 오차율 <b>${fmtPct(errPct(my.v, q.ans))}</b></div>` : '<div class="bad">제출하지 않았어요</div>'}<div style="margin-top:6px">💡 ${q.tip}</div><p class="muted">다음 문제를 기다려요</p></div>`;
+      else body = `<div class="row" style="justify-content:center;margin-top:10px"><input id="ev" autocomplete="off" style="width:200px;font-size:26px;text-align:center" placeholder="어림한 값"><button class="green bigbtn" id="ego">제출</button></div>
+        <div class="muted center" style="font-size:14px;margin-top:4px">쉼표(30,240)나 한글 단위(3만, 1억 2천만)도 돼요 · 마감 전까지 바꿀 수 있어요</div>${IS_TST ? `<div class="center"><span class="tstans">🧪 테스트용 정답: ${fmtN(q.ans)}</span></div>` : ''}<p id="est" class="center big"></p>`;
+      el.innerHTML = `<div class="center muted">문제 ${d.i + 1} / ${d.qs.length} · ${EST_NAME[q.kind]} <span class="timer" id="etm"></span></div><div class="card" style="margin-top:8px"><div class="big center">${q.q}</div><div id="efg"></div>${body}</div>`;
+      if (!d.rv){
+        const inp = $('#ev', el), go = () => { const v = parseBig(inp.value); if (!isFinite(v)){ toast('수로 입력해 주세요 (예: 30240, 3만)'); return; } roomRef(`answers/r${c.g.rk}/${S.pid}/q${d.i}`).set({ v: Math.round(v * 10) / 10, t: now() }); };
+        $('#ego', el).onclick = go; inp.onkeydown = e => { if (e.key === 'Enter') go(); }; setTimeout(() => inp.focus(), 60);
+      }
+    }
+    const st = $('#est', el); if (st) st.textContent = my ? `제출: ${fmtN(my.v)}` : '';
+    this.tickUI(el, c);
+  },
+  finish(c){
+    const d = c.data, tot = {}, n = d.i + 1;
+    for (let i = 0; i < n; i++){ const q = d.qs[i]; const { pts } = rankPts(estAns(c, i), a => Math.abs(a.v - q.ans)); for (const [p, v] of Object.entries(pts)) tot[p] = (tot[p] || 0) + v; }
+    const pts = {}; for (const [p, v] of Object.entries(tot)) pts[p] = n > 1 ? Math.max(1, Math.round(v / n)) : v;
+    return { pts, info: {} };
+  },
   hostResult(el, c){
-    const d = c.data, L = ansList(c).sort((a, b) => Math.abs(a.v - d.ans) - Math.abs(b.v - d.ans));
-    const fig = d.kind === 'angle' ? angleSVG(d.deg, d.rot) : d.kind === 'dots' ? dotsSVG(d.n, d.seed) : `<div class="huge center">${d.a} × ${d.b}</div>`;
-    el.innerHTML = `<div class="row" style="align-items:flex-start"><div class="card grow center">${fig}<div class="big">정답: ${d.ans}${d.kind === 'angle' ? '°' : ''}</div></div>
-    <div class="card grow">${L.slice(0, 10).map((a, i) => `<div>${i < 3 ? MEDAL[i] : i + 1 + '.'} ${esc(nm(a.pid))} — ${a.v} <span class="muted">(오차 ${Math.abs(a.v - d.ans)})</span></div>`).join('') || '제출이 없어요'}
-    ${d.kind === 'calc' ? `<p class="muted">💡 ${d.a} × ${d.b} ≈ ${Math.round(d.a / 10) * 10} × ${Math.round(d.b / 10) * 10} = ${Math.round(d.a / 10) * 10 * Math.round(d.b / 10) * 10} 처럼 어림할 수 있어요.</p>` : ''}
-    ${d.kind === 'angle' ? `<p class="muted">💡 직각(90°)과 평각(180°)을 기준으로 생각해 보세요.</p>` : ''}</div></div>`;
+    const d = c.data, n = d.i + 1;
+    const rows = d.qs.slice(0, n).map((q, i) => { const L = estAns(c, i); const best = L.sort((a, b) => Math.abs(a.v - q.ans) - Math.abs(b.v - q.ans))[0]; const avg = L.length ? sum(L.map(a => errPct(a.v, q.ans))) / L.length : null;
+      return `<tr><td>${i + 1}</td><td>${EST_NAME[q.kind]}</td><td style="font-size:14px">${q.expr ? q.expr.replace(/<sup>(\d+)<\/sup>/g, '^$1') : '(그림)'}</td><td class="n">${fmtN(q.ans)}${q.unit || ''}</td><td>${best ? esc(nm(best.pid)) + ' (' + fmtN(best.v) + ')' : '-'}</td><td class="n">${avg === null ? '-' : fmtPct(avg)}</td></tr>`; }).join('');
+    el.innerHTML = `<div class="card"><b>문제별 결과</b><table class="lb"><tr><th>#</th><th>종류</th><th>문제</th><th>정답</th><th>가장 가까운 학생</th><th>평균 오차율</th></tr>${rows}</table>
+      ${n > 1 ? `<p class="muted">점수: 문제마다 순위 점수(1등 10점 …)를 더한 뒤 문제 수(${n})로 나눠 최대 10점</p>` : ''}</div>`;
   }
 });
 
@@ -1599,7 +1731,11 @@ const BOTS = {
     if (a && a.turn === d.turn) return;
     if (!rolls.includes(1) && !d.endAll && rolls.length && sum(rolls) >= (st.th = st.th || 8 + Math.floor(st.skill * 18))) bAns(c, pid, { turn: d.turn, at: rolls.length });
   },
-  est(c, pid, st){ if (due(st, 's', 3, 12)){ const a = c.data.ans; bAns(c, pid, { v: Math.max(0, Math.round(a * (1 + (Math.random() - 0.5) * 0.7 * (1.3 - st.skill)))) }); } },
+  est(c, pid, st){
+    const d = c.data; if (d.rv || c.ans[pid]?.['q' + d.i] || !due(st, 'q' + d.i, 3, Math.max(4, Math.min(15, +c.set.qtime - 3)))) return;
+    const q = d.qs[d.i], noise = (Math.random() - 0.5) * 0.7 * (1.3 - st.skill), v = q.ans * (1 + noise);
+    roomRef(`answers/r${c.g.rk}/${pid}/q${d.i}`).set({ v: q.kind === 'length' ? Math.round(v * 10) / 10 : Math.max(0, Math.round(v)), t: now() });
+  },
   bingo(c, pid, st){ if (!c.ans[pid] && c.data.k >= 9 + Math.floor((1 - st.skill) * 12) && due(st, 'b', 1, 6)) bAns(c, pid, { w: ri(Math.random, 0, 2) }); },
   graph(c, pid, st){ if (due(st, 's', 2, 10)) bAns(c, pid, { c: Math.random() < st.skill ? c.data.right : ri(Math.random, 0, 3) }); },
   stack(c, pid, st){ if (due(st, 's', 4, 20)){ const a = c.data.ans; bAns(c, pid, { v: Math.random() < st.skill ? a : a + rpick([-2, -1, 1, 2]) }); } },
@@ -1966,14 +2102,17 @@ function hostSetup(main, c, first){
   main.innerHTML = `<div class="card" style="max-width:760px;margin:0 auto">
     <div class="row"><span style="font-size:50px">${def.icon}</span><div><div class="big">${def.no}. ${def.name}</div><span class="pill ${def.type === 'pair' ? 'b' : ''}">${def.type === 'pair' ? '1:1 짝 게임 (자동으로 짝을 지어요)' : '반 전체가 함께'}</span></div></div>
     <p style="font-size:20px">${def.desc}</p><p>📚 <b>배우는 것:</b> ${def.learn}</p>
-    <div class="col" style="margin:14px 0">${(def.settings || []).map(s => s.type === 'units' ? `<div><div style="margin-bottom:6px">${s.label}</div><div class="chips">${QU.map(u => `<label class="ucheck"><input type="checkbox" data-u="${u.k}" ${(c.set.units || []).includes(u.k) ? 'checked' : ''}>${u.n}</label>`).join('')}</div><div style="margin-top:6px"><button class="ghost sm" id="uall">모두 선택</button> <button class="ghost sm" id="unone">모두 해제</button></div></div>` : s.type === 'text' ? `<div><div style="margin-bottom:6px">${s.label}</div><textarea data-k="${s.k}" placeholder="예) 12와 18의 최대공약수는? | 6 | 12=2²×3, 18=2×3²">${esc(c.set[s.k] || '')}</textarea></div>` : `<label class="row"><span style="width:220px">${s.label}</span>${s.type === 'sel' ? `<select data-k="${s.k}">${s.opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(c.set[s.k]) ? 'selected' : ''}>${l}</option>`).join('')}</select>` : `<input data-k="${s.k}" type="number" step="any" min="${s.min}" max="${s.max}" value="${c.set[s.k]}" style="width:120px">`}</label>`).join('')}</div>
+    <div class="col" style="margin:14px 0">${(def.settings || []).map(s => s.type === 'checks' ? `<div><div style="margin-bottom:6px">${s.label}</div><div class="chips">${s.opts.map(([v, l]) => `<label class="ucheck"><input type="checkbox" data-ck="${s.k}" value="${v}" ${(c.set[s.k] || []).includes(v) ? 'checked' : ''}>${l}</label>`).join('')}</div><div style="margin-top:6px"><button class="ghost sm" data-ckall="${s.k}">모두 선택</button> <button class="ghost sm" data-cknone="${s.k}">모두 해제</button></div></div>` : s.type === 'units' ? `<div><div style="margin-bottom:6px">${s.label}</div><div class="chips">${QU.map(u => `<label class="ucheck"><input type="checkbox" data-u="${u.k}" ${(c.set.units || []).includes(u.k) ? 'checked' : ''}>${u.n}</label>`).join('')}</div><div style="margin-top:6px"><button class="ghost sm" id="uall">모두 선택</button> <button class="ghost sm" id="unone">모두 해제</button></div></div>` : s.type === 'text' ? `<div><div style="margin-bottom:6px">${s.label}</div><textarea data-k="${s.k}" placeholder="예) 12와 18의 최대공약수는? | 6 | 12=2²×3, 18=2×3²">${esc(c.set[s.k] || '')}</textarea></div>` : `<label class="row"><span style="width:220px">${s.label}</span>${s.type === 'sel' ? `<select data-k="${s.k}">${s.opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(c.set[s.k]) ? 'selected' : ''}>${l}</option>`).join('')}</select>` : `<input data-k="${s.k}" type="number" step="any" min="${s.min}" max="${s.max}" value="${c.set[s.k]}" style="width:120px">`}</label>`).join('')}</div>
     <div class="row"><button class="bigbtn green" id="st">▶ 시작</button><button class="ghost" id="bk">← 게임 목록</button></div></div>`;
   $('#bk', main).onclick = backToLobby;
+  $$('[data-ckall]', main).forEach(b => b.onclick = () => $$(`[data-ck="${b.dataset.ckall}"]`, main).forEach(x => x.checked = true));
+  $$('[data-cknone]', main).forEach(b => b.onclick = () => $$(`[data-ck="${b.dataset.cknone}"]`, main).forEach(x => x.checked = false));
   if ($('#uall', main)){ $('#uall', main).onclick = () => $$('[data-u]', main).forEach(x => x.checked = true); $('#unone', main).onclick = () => $$('[data-u]', main).forEach(x => x.checked = false); }
   $('#st', main).onclick = () => {
     const set = {};
     if (def.settings?.some(s => s.type === 'units')){ set.units = $$('[data-u]', main).filter(x => x.checked).map(x => x.dataset.u); const hasCustom = (def.settings.find(s => s.type === 'text') && $('textarea[data-k]', main)?.value.trim()); if (!set.units.length && !hasCustom){ toast('단원을 하나 이상 골라 주세요'); return; } }
-    (def.settings || []).filter(s => s.type !== 'units').forEach(s => { const el = $(`[data-k="${s.k}"]`, main); let v = el.value; if (s.type === 'num'){ v = +v; if (isNaN(v)) v = s.def; v = Math.min(s.max, Math.max(s.min, v)); } else if (typeof s.def === 'number') v = +v; set[s.k] = v; });
+    for (const s of (def.settings || []).filter(s => s.type === 'checks')){ set[s.k] = $$(`[data-ck="${s.k}"]`, main).filter(x => x.checked).map(x => x.value); if (!set[s.k].length){ toast('하나 이상 골라 주세요'); return; } }
+    (def.settings || []).filter(s => s.type !== 'units' && s.type !== 'checks').forEach(s => { const el = $(`[data-k="${s.k}"]`, main); let v = el.value; if (s.type === 'num'){ v = +v; if (isNaN(v)) v = s.def; v = Math.min(s.max, Math.max(s.min, v)); } else if (typeof s.def === 'number') v = +v; set[s.k] = v; });
     startRound(set);
   };
 }
