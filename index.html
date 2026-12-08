@@ -111,6 +111,20 @@ table.lb td:first-child{width:44px}
 .gopt.sel{border-color:var(--blue)}
 .gopt.right{border-color:var(--green);background:#eafff7}
 .gopt.wrong{border-color:var(--red)}
+.fx{font-family:"Cambria Math","Times New Roman",serif;font-weight:600;line-height:1.6}
+.fx i{font-style:italic}
+.fr{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;font-size:.78em;line-height:1.15;margin:0 .12em}
+.fr>span+span{border-top:2px solid currentColor}
+.sg{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;line-height:1;margin:0 .12em}
+.sg b{font-size:1.45em;font-weight:400}.sg small{font-size:.5em}
+.fopt{display:flex;flex-direction:column;justify-content:center;min-height:90px;padding:22px 8px 8px}
+.fopt .fx{text-align:center;font-size:1.45em}
+.gbig{max-width:360px;margin:6px auto 10px;border:3px solid var(--line);border-radius:14px;overflow:hidden}
+.gbar{position:relative;height:22px;background:#eef1f6;border-radius:8px;margin-top:6px;overflow:hidden}
+.gbar span{position:absolute;left:0;top:0;bottom:0;background:#9db8ff}
+.gbar b{position:relative;font-size:13px;padding-left:6px}
+.ckg{margin:4px 0 8px}.ckg>b{display:block;font-size:14px;color:#555;margin-bottom:3px}
+
 /* modal */
 .modal{position:fixed;inset:0;background:rgba(20,20,40,.45);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
 .modal .card{max-width:720px;width:100%;max-height:90vh;overflow:auto}
@@ -1114,45 +1128,314 @@ defGame({
   hostResult(el, c){ const L = ansList(c).sort((a, b) => a.t - b.t); el.innerHTML = `<div class="card">${L.map((a, i) => `<div class="big">${i < 3 ? MEDAL[i] : i + 1 + '.'} ${esc(nm(a.pid))}</div>`).join('') || '빙고를 완성한 학생이 없어요'}</div>`; }
 });
 
-/* ---------- 13. 그래프 스피드 퀴즈 ---------- */
+/* ---------- 13. 그래프 스피드 퀴즈 (여러 함수 · 연속 진행) ---------- */
+const GX = '<i>x</i>', GE = '<i>e</i>';
+const gfr = (n, d) => `<span class="fr"><span>${n}</span><span>${d}</span></span>`;
+const gsig = (lo, hi, body) => `<span class="sg"><small>${hi}</small><b>Σ</b><small>${lo}</small></span>${body}`;
+/* 유리수 계수 → HTML (절댓값만) */
+function ratHTML(v){
+  v = Math.abs(v);
+  for (const d of [1, 2, 3, 4]){ const n = Math.round(v * d); if (Math.abs(n / d - v) < 1e-9) return d === 1 ? String(n) : gfr(n, d); }
+  return String(+v.toFixed(2));
+}
+/* 계수 붙은 항: first면 맨 앞 항 */
+function gterm(c, body, first){
+  if (c === 0) return '';
+  const sg = c < 0 ? (first ? '−' : ' − ') : (first ? '' : ' + ');
+  const m = Math.abs(c);
+  if (!body) return sg + ratHTML(m);
+  return sg + (m === 1 ? '' : ratHTML(m)) + body;
+}
+const gpar = p => p === 0 ? GX : `(${GX} ${p > 0 ? '−' : '+'} ${Math.abs(p)})`;
+
+/* 교과 밖 함수 모음 */
+const G_TR = {
+  /* 지수·로그 */
+  ex:    { g: 'exp', tex: `${GE}<sup>${GX}</sup>`, f: x => Math.exp(x), win: [-4, 4, -2, 6], note: '(0, 1)을 지나고, 왼쪽으로 갈수록 x축에 가까워져요.' },
+  emx:   { g: 'exp', tex: `${GE}<sup>−${GX}</sup>`, f: x => Math.exp(-x), win: [-4, 4, -2, 6], note: 'eˣ를 y축에 대칭이동한 그래프예요.' },
+  p2:    { g: 'exp', tex: `2<sup>${GX}</sup>`, f: x => 2 ** x, win: [-4, 4, -2, 6], note: '(0, 1), (1, 2)를 지나요. eˣ보다 완만해요.' },
+  ph:    { g: 'exp', tex: `(${gfr(1, 2)})<sup>${GX}</sup>`, f: x => 0.5 ** x, win: [-4, 4, -2, 6], note: '밑이 1보다 작으면 감소해요. (0, 1)을 지나요.' },
+  ln:    { g: 'exp', tex: `ln ${GX}`, f: x => x > 0 ? Math.log(x) : NaN, win: [-4, 4, -2, 6], note: 'x > 0에서만 정의되고 (1, 0)을 지나요. eˣ와 y = x에 대칭이에요.' },
+  lnab:  { g: 'exp', tex: `ln |${GX}|`, f: x => x !== 0 ? Math.log(Math.abs(x)) : NaN, win: [-4, 4, -2, 6], note: 'y축에 대칭이고 (±1, 0)을 지나요.' },
+  xemx:  { g: 'exp', tex: `${GX}${GE}<sup>−${GX}</sup>`, f: x => x * Math.exp(-x), win: [-4, 4, -2, 6], note: 'x = 1에서 최댓값 1/e ≈ 0.37을 가져요.' },
+  cosh:  { g: 'exp', tex: gfr(`${GE}<sup>${GX}</sup> + ${GE}<sup>−${GX}</sup>`, 2), f: x => Math.cosh(x), win: [-4, 4, -2, 6], note: '현수선(쇠사슬을 늘어뜨린 모양)이에요. 최솟값은 (0, 1).' },
+  /* 삼각함수 */
+  sin:   { g: 'trig', tex: `sin ${GX}`, f: Math.sin, pi: 1, note: '원점을 지나고 주기는 2π, 최댓값 1, 최솟값 −1이에요.' },
+  cos:   { g: 'trig', tex: `cos ${GX}`, f: Math.cos, pi: 1, note: '(0, 1)에서 시작하고 주기는 2π예요.' },
+  tan:   { g: 'trig', tex: `tan ${GX}`, f: Math.tan, pi: 1, jump: 3, note: 'x = ±π/2에서 끊기고, 주기는 π예요.' },
+  sin2:  { g: 'trig', tex: `sin 2${GX}`, f: x => Math.sin(2 * x), pi: 1, note: '주기가 π로 sin x보다 두 배 빨리 반복돼요.' },
+  s2:    { g: 'trig', tex: `2 sin ${GX}`, f: x => 2 * Math.sin(x), pi: 1, note: '진폭이 2라서 −2와 2 사이를 오가요.' },
+  sabs:  { g: 'trig', tex: `|sin ${GX}|`, f: x => Math.abs(Math.sin(x)), pi: 1, note: '아래쪽 부분을 위로 접어 올렸어요. 주기는 π.' },
+  spc:   { g: 'trig', tex: `sin ${GX} + cos ${GX}`, f: x => Math.sin(x) + Math.cos(x), pi: 1, note: '√2 sin(x + π/4)와 같아서 최댓값이 √2 ≈ 1.41이에요.' },
+  atan:  { g: 'trig', tex: `tan<sup>−1</sup> ${GX}`, f: Math.atan, pi: 1, note: '−π/2와 π/2 사이에 갇혀 있는 증가함수예요.' },
+  /* 무리·절댓값·유리 */
+  sqrt:  { g: 'alg', tex: `√<span style="text-decoration:overline">${GX}</span>`, f: x => x >= 0 ? Math.sqrt(x) : NaN, note: 'x ≥ 0에서만 그려지고 (0, 0), (1, 1), (4, 2)를 지나요.' },
+  cbrt:  { g: 'alg', tex: `∛<span style="text-decoration:overline">${GX}</span>`, f: Math.cbrt, note: '음수에서도 정의되고 (−1, −1), (1, 1), (8, 2)를 지나요.' },
+  abs:   { g: 'alg', tex: `|${GX}|`, f: Math.abs, note: 'V자 모양으로 원점에서 꺾여요.' },
+  cub:   { g: 'alg', tex: `${GX}<sup>3</sup> − 3${GX}`, f: x => x ** 3 - 3 * x, note: 'x = −1에서 극댓값 2, x = 1에서 극솟값 −2예요.' },
+  agn:   { g: 'alg', tex: gfr(1, `1 + ${GX}<sup>2</sup>`), f: x => 1 / (1 + x * x), win: [-6, 6, -2, 2], note: '아녜시의 마녀 곡선. (0, 1)이 가장 높아요.' },
+  isq:   { g: 'alg', tex: gfr(1, `${GX}<sup>2</sup>`), f: x => 1 / (x * x), note: '항상 양수이고 y축에 대칭이에요.' },
+  semi:  { g: 'alg', tex: `√<span style="text-decoration:overline">4 − ${GX}<sup>2</sup></span>`, f: x => 4 - x * x >= 0 ? Math.sqrt(4 - x * x) : NaN, note: '반지름이 2인 원의 위쪽 절반이에요.' },
+  flr:   { g: 'alg', tex: `⌊${GX}⌋`, f: Math.floor, jump: 0.5, note: 'x를 넘지 않는 가장 큰 정수 — 계단 모양이에요.' },
+  x23:   { g: 'alg', tex: `${GX}<sup>2/3</sup>`, f: x => Math.cbrt(x * x), note: '원점에서 뾰족하게 꺾이는 곡선이에요.' },
+  /* 유명한 곡선 */
+  gau:   { g: 'fam', tex: `${GE}<sup>−${GX}<sup>2</sup>/π</sup>`, f: x => Math.exp(-x * x / Math.PI), win: [-6, 6, -2, 2], note: '종 모양(가우스) 곡선이에요. 넓이가 정확히 π예요.' },
+  sigm:  { g: 'fam', tex: gfr(1, `1 + ${GE}<sup>−${GX}</sup>`), f: x => 1 / (1 + Math.exp(-x)), win: [-6, 6, -2, 2], note: '시그모이드 — 인공지능에서 많이 써요. (0, ½)을 지나요.' },
+  sinc:  { g: 'fam', tex: gfr(`sin ${GX}`, GX), f: x => x === 0 ? 1 : Math.sin(x) / x, win: [-12, 12, -1, 1.5], note: 'x → 0일 때 1에 가까워지는 유명한 극한이에요.' },
+  xs1x:  { g: 'fam', tex: `${GX} sin ${gfr(1, GX)}`, f: x => x === 0 ? 0 : x * Math.sin(1 / x), win: [-1, 1, -1, 1], note: '원점 가까이에서 무한히 진동하지만 진폭이 0으로 줄어요.' },
+  damp:  { g: 'fam', tex: `${GE}<sup>−${GX}/4</sup> sin 2${GX}`, f: x => Math.exp(-x / 4) * Math.sin(2 * x), win: [-2, 12, -2, 2], note: '감쇠 진동 — 용수철이 점점 덜 흔들리는 모양이에요.' },
+  xx:    { g: 'fam', tex: `${GX}<sup>${GX}</sup>`, f: x => x > 0 ? x ** x : NaN, win: [-1, 3, -1, 5], note: 'x = 1/e에서 최솟값을 가져요.' },
+  tanh:  { g: 'fam', tex: `tanh ${GX}`, f: Math.tanh, win: [-6, 6, -2, 2], note: '−1과 1 사이를 부드럽게 잇는 S자 곡선이에요.' },
+  sx2:   { g: 'fam', tex: `sin(${GX}<sup>2</sup>)`, f: x => Math.sin(x * x), win: [-4, 4, -2, 2], note: '바깥으로 갈수록 점점 빨리 진동해요.' },
+  xsin:  { g: 'fam', tex: `${GX} sin ${GX}`, f: x => x * Math.sin(x), pi: 1, win: [-2 * Math.PI, 2 * Math.PI, -6, 6], note: 'y축에 대칭이고, y = ±x 사이에서 진동해요.' },
+  /* 급수 */
+  sq:    { g: 'ser', tex: gsig('<i>k</i>=1', 5, gfr(`sin(2<i>k</i> − 1)${GX}`, '2<i>k</i> − 1')), f: x => { let s = 0; for (let k = 1; k <= 5; k++) s += Math.sin((2 * k - 1) * x) / (2 * k - 1); return s; }, pi: 1, note: '푸리에 급수 — 항을 늘리면 네모난 파동(사각파)이 돼요.' },
+  saw:   { g: 'ser', tex: gsig('<i>k</i>=1', 6, `(−1)<sup><i>k</i>+1</sup>${gfr(`sin <i>k</i>${GX}`, '<i>k</i>')}`), f: x => { let s = 0; for (let k = 1; k <= 6; k++) s += (k % 2 ? 1 : -1) * Math.sin(k * x) / k; return s; }, pi: 1, note: '톱니파의 푸리에 급수 — 기울어진 직선이 반복돼요.' },
+  tri:   { g: 'ser', tex: gsig('<i>k</i>=1', 4, gfr(`cos(2<i>k</i> − 1)${GX}`, '(2<i>k</i> − 1)<sup>2</sup>')), f: x => { let s = 0; for (let k = 1; k <= 4; k++) s += Math.cos((2 * k - 1) * x) / (2 * k - 1) ** 2; return s; }, pi: 1, note: '삼각파 — 뾰족한 산 모양이 반복돼요.' },
+  tsin:  { g: 'ser', tex: gsig('<i>k</i>=0', 3, gfr(`(−1)<sup><i>k</i></sup>${GX}<sup>2<i>k</i>+1</sup>`, '(2<i>k</i> + 1)!')), f: x => x - x ** 3 / 6 + x ** 5 / 120 - x ** 7 / 5040, win: [-6, 6, -3, 3], note: 'sin x의 테일러 급수 — 가운데는 sin x와 거의 같고 바깥에서 벗어나요.' },
+  texp:  { g: 'ser', tex: gsig('<i>k</i>=0', 4, gfr(`${GX}<sup><i>k</i></sup>`, '<i>k</i>!')), f: x => 1 + x + x * x / 2 + x ** 3 / 6 + x ** 4 / 24, win: [-4, 3, -2, 8], note: 'eˣ의 테일러 급수(4차까지) — 항상 양수예요.' },
+  geo:   { g: 'ser', tex: gsig('<i>k</i>=0', 8, `${GX}<sup><i>k</i></sup>`), f: x => { let s = 0; for (let k = 0; k <= 8; k++) s += x ** k; return s; }, win: [-1.5, 1.5, -2, 10], note: '등비급수 — |x| < 1이면 1/(1 − x)에 가까워요.' },
+  wei:   { g: 'ser', tex: gsig('<i>k</i>=0', 3, `(${gfr(1, 2)})<sup><i>k</i></sup> cos(3<sup><i>k</i></sup>${GX})`), f: x => { let s = 0; for (let k = 0; k <= 3; k++) s += 0.5 ** k * Math.cos(3 ** k * x); return s; }, pi: 1, note: '바이어슈트라스 함수 — 항을 끝없이 더하면 어디서도 미분할 수 없는 곡선이 돼요.' },
+  fac:   { g: 'ser', tex: gsig('<i>k</i>=1', 5, gfr(`sin <i>k</i>${GX}`, '<i>k</i>!')), f: x => { let s = 0, f = 1; for (let k = 1; k <= 5; k++){ f *= k; s += Math.sin(k * x) / f; } return s; }, pi: 1, note: 'k!로 나누어 뒤쪽 항이 금방 작아져요 — 거의 sin x에 가까운 모양.' }
+};
+const G_TRG = { exp: '지수·로그', trig: '삼각함수', alg: '무리·절댓값·유리', fam: '유명한 곡선', ser: '급수(Σ)' };
+
+const G_KINDS = [
+  ['prop.int', '정수 a', '정비례 y = ax'], ['prop.frac', '분수 a', '정비례 y = ax'],
+  ['inv.pos', 'a > 0', '반비례 y = a/x'], ['inv.neg', 'a < 0', '반비례 y = a/x'],
+  ['lin.int', '기울기 정수', '일차함수 y = ax + b'], ['lin.frac', '기울기 분수', '일차함수 y = ax + b'],
+  ['quad.ax2', 'y = ax²', '이차함수'], ['quad.ax2q', 'y = ax² + q', '이차함수'], ['quad.axp2', 'y = a(x − p)²', '이차함수'], ['quad.axpq', 'y = a(x − p)² + q', '이차함수'], ['quad.gen', 'y = ax² + bx + c', '이차함수'],
+  ...Object.entries(G_TRG).map(([k, n]) => ['tr.' + k, n, '🚀 고급 (교과 밖)'])
+];
+const G_FAMN = { prop: '정비례', inv: '반비례', lin: '일차함수', quad: '이차함수', tr: '고급' };
+const G_TM = { prop: 0.75, inv: 1, lin: 1, quad: 1, gen: 1.5, tr: 1.5, ser: 2 };
+const G_BOT = { prop: .95, inv: .85, lin: .9, quad: .8, gen: .65, tr: .55 };
+const gIntA = [-3, -2, -1, 1, 2, 3], gFracA = [-3 / 2, -2 / 3, -1 / 2, -1 / 3, 1 / 3, 1 / 2, 2 / 3, 3 / 2];
+
+/* 식 HTML */
+function gTex(s){
+  switch (s.t){
+    case 'prop': return 'y = ' + gterm(s.a, GX, true);
+    case 'lin': return 'y = ' + gterm(s.a, GX, true) + gterm(s.b, '', false);
+    case 'inv': return 'y = ' + (s.a < 0 ? '−' : '') + gfr(Math.abs(s.a), GX);
+    case 'quad': {
+      const { a, p, q } = s;
+      if (s.fm === 'gen'){ const b = -2 * a * p, c = a * p * p + q; return 'y = ' + gterm(a, GX + '<sup>2</sup>', true) + gterm(b, GX, false) + gterm(c, '', false); }
+      return 'y = ' + gterm(a, gpar(p) + '<sup>2</sup>', true) + gterm(q, '', false);
+    }
+    case 'tr': return 'y = ' + G_TR[s.id].tex;
+  }
+}
+function gFn(s){
+  switch (s.t){
+    case 'prop': return x => s.a * x;
+    case 'lin': return x => s.a * x + s.b;
+    case 'inv': return x => x === 0 ? NaN : s.a / x;
+    case 'quad': return x => s.a * (x - s.p) ** 2 + s.q;
+    case 'tr': return G_TR[s.id].f;
+  }
+}
+function gWin(s){
+  if (s.t !== 'tr') return [-6, 6, -6, 6];
+  const T = G_TR[s.id]; return T.win || (T.pi ? [-2 * Math.PI, 2 * Math.PI, -2.5, 2.5] : [-6, 6, -4, 6]);
+}
+const gKey = s => JSON.stringify(s);
+
+/* 해설: 표시할 점·선과 설명 */
+function gNote(s){
+  const fx = gFn(s);
+  switch (s.t){
+    case 'prop': return { pts: [[0, 0], [1, s.a]], txt: `원점과 (1, ${ratTxt(s.a)})를 지나는 직선 · a ${s.a > 0 ? '> 0 → 오른쪽 위로 (제1·3사분면)' : '< 0 → 오른쪽 아래로 (제2·4사분면)'}` };
+    case 'lin': return { pts: [[0, s.b], [1, s.a + s.b]], txt: `기울기 ${ratTxt(s.a)} : x가 1 늘 때 y가 ${ratTxt(Math.abs(s.a))}만큼 ${s.a > 0 ? '늘어요' : '줄어요'} · y절편 ${s.b} : (0, ${s.b})를 지나요` };
+    case 'inv': return { pts: [[1, s.a], [-1, -s.a]], txt: `(1, ${s.a})를 지나는 곡선 · a ${s.a > 0 ? '> 0 → 제1·3사분면' : '< 0 → 제2·4사분면'} · x축·y축에 가까워지지만 만나지 않아요` };
+    case 'quad': {
+      const conv = s.a > 0 ? '아래로 볼록' : '위로 볼록';
+      const std = 'y = ' + gterm(s.a, gpar(s.p) + '<sup>2</sup>', true) + gterm(s.q, '', false);
+      return { pts: [[s.p, s.q]], vx: [s.p], txt: (s.fm === 'gen' ? `완전제곱식으로 바꾸면 ${std} · ` : '') + `꼭짓점 (${s.p}, ${s.q}) · 축 x = ${s.p} · a ${s.a > 0 ? '>' : '<'} 0 → ${conv}` };
+    }
+    case 'tr': return { pts: [], txt: G_TR[s.id].note };
+  }
+}
+const ratTxt = v => { for (const d of [1, 2, 3, 4]){ const n = Math.round(v * d); if (Math.abs(n / d - v) < 1e-9) return d === 1 ? String(n) : `${n}/${d}`; } return String(v); };
+
+/* 그래프 그리기 */
+function plotSVG(s, win, opt = {}){
+  const W = 240, H = 240, [x0, x1, y0, y1] = win, X = x => (x - x0) / (x1 - x0) * W, Y = y => H - (y - y0) / (y1 - y0) * H;
+  const T = s.t === 'tr' ? G_TR[s.id] : {}, pi = Math.abs(x1 - x0 - 4 * Math.PI) < 1e-6 || T.pi && !T.win;
+  let g = `<rect width="${W}" height="${H}" fill="#fff"/>`;
+  const span = x1 - x0, ys = y1 - y0, stepX = pi ? Math.PI / 2 : span <= 3 ? 0.5 : span <= 8 ? 1 : span <= 16 ? 1 : 2, stepY = ys <= 3 ? 0.5 : ys <= 8 ? 1 : 2;
+  for (let v = Math.ceil(x0 / stepX) * stepX; v <= x1 + 1e-9; v += stepX) g += `<line x1="${X(v).toFixed(1)}" y1="0" x2="${X(v).toFixed(1)}" y2="${H}" stroke="#eee"/>`;
+  for (let v = Math.ceil(y0 / stepY) * stepY; v <= y1 + 1e-9; v += stepY) g += `<line x1="0" y1="${Y(v).toFixed(1)}" x2="${W}" y2="${Y(v).toFixed(1)}" stroke="#eee"/>`;
+  const ax = Math.min(H, Math.max(0, Y(0))), ay = Math.min(W, Math.max(0, X(0)));
+  g += `<line x1="0" y1="${ax.toFixed(1)}" x2="${W}" y2="${ax.toFixed(1)}" stroke="#555" stroke-width="1.5"/><line x1="${ay.toFixed(1)}" y1="0" x2="${ay.toFixed(1)}" y2="${H}" stroke="#555" stroke-width="1.5"/>`;
+  const lab = (v, t, isX) => isX ? `<text x="${X(v).toFixed(1)}" y="${(ax + 12).toFixed(1)}" font-size="10" text-anchor="middle" fill="#777">${t}</text>` : `<text x="${(ay - 4).toFixed(1)}" y="${(Y(v) + 4).toFixed(1)}" font-size="10" text-anchor="end" fill="#777">${t}</text>`;
+  if (pi){ for (const [v, t] of [[-2 * Math.PI, '−2π'], [-Math.PI, '−π'], [Math.PI, 'π'], [2 * Math.PI, '2π']]) if (v > x0 && v < x1) g += lab(v, t, true); }
+  else { const st = stepX * 2; for (let v = Math.ceil(x0 / st) * st; v < x1 - st * 0.3; v += st) if (Math.abs(v) > 1e-9 && v > x0 + st * 0.3) g += lab(v, +v.toFixed(2), true); }
+  { const st = stepY * 2; for (let v = Math.ceil(y0 / st) * st; v < y1 - st * 0.3; v += st) if (Math.abs(v) > 1e-9 && v > y0 + st * 0.3) g += lab(v, +v.toFixed(2), false); }
+  g += `<text x="${W - 8}" y="${(ax - 5).toFixed(1)}" font-size="11" fill="#555">x</text><text x="${(ay + 5).toFixed(1)}" y="11" font-size="11" fill="#555">y</text>`;
+  /* 곡선 */
+  const f = gFn(s), N = 480, jump = T.jump ?? (y1 - y0) * 0.8;
+  let d = '', pen = false, py = null;
+  for (let i = 0; i <= N; i++){
+    const x = x0 + (x1 - x0) * i / N, y = f(x);
+    if (!isFinite(y) || (py !== null && Math.abs(y - py) > jump)){ pen = false; py = isFinite(y) ? y : null; if (!isFinite(y)) continue; }
+    const sy = Math.max(-H, Math.min(2 * H, Y(y)));
+    d += (pen ? 'L' : 'M') + X(x).toFixed(1) + ',' + sy.toFixed(1); pen = true; py = y;
+  }
+  /* 해설 표시 */
+  if (opt.note){
+    const n = gNote(s);
+    for (const v of n.vx || []) g += `<line x1="${X(v).toFixed(1)}" y1="0" x2="${X(v).toFixed(1)}" y2="${H}" stroke="#3a86ff" stroke-width="2" stroke-dasharray="5 4"/>`;
+    g += `<path d="${d}" fill="none" stroke="#e63946" stroke-width="3" stroke-linejoin="round"/>`;
+    (n.pts || []).forEach(([px, pyy], k) => { if (pyy < y0 || pyy > y1) return; const L = k % 2 === 0 && (n.pts.length > 1 || X(px) > W * 0.6);
+      g += `<circle cx="${X(px).toFixed(1)}" cy="${Y(pyy).toFixed(1)}" r="5" fill="#3a86ff" stroke="#fff" stroke-width="2"/><text x="${(X(px) + (L ? -8 : 8)).toFixed(1)}" y="${(Y(pyy) + (L ? 16 : -8)).toFixed(1)}" text-anchor="${L ? 'end' : 'start'}" font-size="12" font-weight="800" fill="#1d4ed8" stroke="#fff" stroke-width="3" paint-order="stroke">(${ratTxt(px)}, ${ratTxt(pyy)})</text>`; });
+  } else g += `<path d="${d}" fill="none" stroke="#e63946" stroke-width="3" stroke-linejoin="round"/>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;overflow:hidden;border-radius:8px">${g}</svg>`;
+}
+
+/* 문제 만들기 */
+function gMake(kind, r, diff){
+  const [fam, sub] = kind.split('.'), hard = +diff >= 2;
+  let s, near, rand;
+  const nz = (a, b) => { let v; do { v = ri(r, a, b); } while (v === 0); return v; };
+  if (fam === 'prop'){
+    const A = sub === 'frac' ? gFracA : gIntA; s = { t: 'prop', a: pick(r, A) };
+    near = [{ t: 'prop', a: -s.a }, { t: 'prop', a: 1 / s.a }, { t: 'prop', a: -1 / s.a }, { t: 'inv', a: s.a }, { t: 'lin', a: s.a, b: pick(r, [-2, 2]) }, { t: 'prop', a: s.a * 2 }];
+    rand = () => ({ t: 'prop', a: pick(r, [...gIntA, ...gFracA]) });
+  } else if (fam === 'inv'){
+    const m = pick(r, [1, 2, 3, 4, 6]); s = { t: 'inv', a: sub === 'neg' ? -m : m };
+    near = [{ t: 'inv', a: -s.a }, { t: 'prop', a: Math.sign(s.a) * Math.min(3, m) }, { t: 'prop', a: -Math.sign(s.a) * Math.min(3, m) }, { t: 'inv', a: s.a * 2 }, { t: 'inv', a: s.a > 0 ? Math.max(1, m / 2) : -Math.max(1, m / 2) }];
+    rand = () => ({ t: 'inv', a: pick(r, [1, 2, 3, 4, 6]) * pick(r, [1, -1]) });
+  } else if (fam === 'lin'){
+    const A = sub === 'frac' ? gFracA : gIntA; s = { t: 'lin', a: pick(r, A), b: nz(-4, 4) };
+    near = [{ t: 'lin', a: -s.a, b: s.b }, { t: 'lin', a: s.a, b: -s.b }, { t: 'lin', a: -s.a, b: -s.b }, { t: 'lin', a: 1 / s.a, b: s.b }, { t: 'lin', a: s.a, b: s.b + (s.b > 0 ? -2 : 2) }];
+    if (Number.isInteger(s.b) && gIntA.includes(s.b)) near.push({ t: 'lin', a: s.b, b: s.a });
+    rand = () => ({ t: 'lin', a: pick(r, A), b: nz(-4, 4) });
+  } else if (fam === 'quad'){
+    const gen = sub === 'gen', A = gen ? [-2, -1, 1, 2] : [-2, -1, -1 / 2, 1 / 2, 1, 2];
+    const hasP = ['axp2', 'axpq', 'gen'].includes(sub), hasQ = ['ax2q', 'axpq', 'gen'].includes(sub);
+    const mk = (a, p, q) => ({ t: 'quad', fm: sub, a, p: hasP ? p : 0, q: hasQ ? q : 0 });
+    s = mk(pick(r, A), hasP ? nz(-3, 3) : 0, hasQ ? nz(-3, 3) : 0);
+    near = [mk(-s.a, s.p, s.q), mk(s.a, -s.p, s.q), mk(s.a, s.p, -s.q), mk(s.a, -s.p, -s.q), mk(s.a, s.q, s.p), mk(-s.a, s.p, -s.q)];
+    if (!gen) near.push(mk(s.a * 2, s.p, s.q), mk(s.a / 2, s.p, s.q)); else near.push(mk(s.a * 2, s.p, s.q));
+    rand = () => mk(pick(r, A), hasP ? nz(-3, 3) : 0, hasQ ? nz(-3, 3) : 0);
+  } else {
+    const ids = Object.keys(G_TR).filter(k => G_TR[k].g === sub), others = Object.keys(G_TR).filter(k => G_TR[k].g !== sub);
+    s = { t: 'tr', id: pick(r, ids) };
+    near = shuffle(ids.filter(k => k !== s.id), r).map(id => ({ t: 'tr', id }));
+    rand = () => ({ t: 'tr', id: pick(r, hard ? ids : [...ids, ...others]) });
+  }
+  const ok = o => { if (o.t === 'prop' || o.t === 'lin') return o.a !== 0 && Math.abs(o.a) <= 4 && (o.t === 'prop' || Math.abs(o.b) <= 5);
+    if (o.t === 'inv') return Number.isInteger(o.a) && o.a !== 0 && Math.abs(o.a) <= 12; if (o.t === 'quad') return Math.abs(o.a) >= 0.5 && Math.abs(o.a) <= 4 && (o.fm !== 'gen' || Number.isInteger(o.a)); return true; };
+  const seen = new Set([gKey(s)]), opts = [s];
+  const add = o => { if (opts.length < 4 && ok(o) && !seen.has(gKey(o))){ seen.add(gKey(o)); opts.push(o); } };
+  const nearS = shuffle(near, r);
+  if (hard) nearS.forEach(add); else { add(nearS[0]); add(nearS[1]); }
+  for (let t = 0; opts.length < 4 && t < 200; t++) add(rand());
+  for (let t = 0; opts.length < 4 && t < 200; t++) add(nearS[t % nearS.length] || rand());
+  const order = shuffle(opts.map((_, i) => i), r), tmk = fam === 'tr' ? (sub === 'ser' ? 'ser' : 'tr') : sub === 'gen' ? 'gen' : fam;
+  return { kind, spec: s, opts: order.map(i => opts[i]), right: order.indexOf(0), win: gWin(s), tm: G_TM[tmk], bot: G_BOT[sub === 'gen' ? 'gen' : fam] };
+}
+const gKindName = k => { const [f, s] = k.split('.'); return f === 'tr' ? '고급 · ' + G_TRG[s] : f === 'quad' ? '이차함수' : G_FAMN[f]; };
+const gQtime = (c, q) => Math.round(+c.set.qtime * q.tm);
+const gAns = (c, i) => Object.entries(c.ans).map(([pid, a]) => ({ pid, ...(a['q' + i] || {}) })).filter(x => x.c !== undefined && c.players[x.pid]);
+
 defGame({
   id: 'graph', no: 13, name: '그래프 스피드 퀴즈', icon: '📈', type: 'all',
-  desc: '일차함수 식을 보고 알맞은 그래프를 4개 중에서 빨리 골라요. 기회는 한 번!',
-  learn: '일차함수의 기울기와 y절편',
-  settings: [T_SET(20)],
+  desc: '식을 보고 알맞은 그래프를, 또는 그래프를 보고 알맞은 식을 4개 중에서 빨리 골라요. 기회는 한 번!',
+  learn: '정비례·반비례, 일차함수, 이차함수의 식과 그래프 (+ 고급 함수 맛보기)',
+  settings: [
+    { k: 'kinds', label: '문제 종류 (세부 유형까지 골라요)', type: 'checks', def: G_KINDS.filter(x => !x[0].startsWith('tr.')).map(x => x[0]), opts: G_KINDS },
+    { k: 'dir', label: '문제 방향', type: 'sel', def: 'mix', opts: [['f2g', '식 → 그래프 고르기'], ['g2f', '그래프 → 식 고르기'], ['mix', '섞기']] },
+    { k: 'n', label: '연속 문제 수', type: 'num', def: 5, min: 1, max: 20 },
+    { k: 'diff', label: '난이도', type: 'sel', def: 1, opts: [[1, '쉬움 (확실히 다른 보기)'], [2, '어려움 (헷갈리는 보기)']] },
+    { k: 'qtime', label: '문제당 시간(초, 종류별로 자동 조정)', type: 'num', def: 20, min: 5, max: 120 }
+  ],
+  noTimer: true,
   start(set, r){
-    const As = [-3, -2, -1, -0.5, 0.5, 1, 2, 3];
-    const a = As[ri(r, 0, As.length - 1)]; let b = ri(r, -4, 4); if (b === 0) b = ri(r, 1, 4);
-    const key = (x, y) => x + ',' + y; const seen = new Set([key(a, b)]); const opts = [[a, b]];
-    const cands = shuffle([[-a, b], [a, -b], [-a, -b], [b, a], [a * 2, b], [a, b + (b > 0 ? -2 : 2)]], r);
-    for (const [x, y] of cands){ if (opts.length >= 4) break; if (x === 0 || Math.abs(x) > 4 || !As.includes(x) && Math.abs(x) !== 4) continue; if (!seen.has(key(x, y))){ seen.add(key(x, y)); opts.push([x, y]); } }
-    while (opts.length < 4){ const x = As[ri(r, 0, As.length - 1)], y = ri(r, -4, 4); if (!seen.has(key(x, y))){ seen.add(key(x, y)); opts.push([x, y]); } }
-    const order = shuffle([0, 1, 2, 3], r);
-    return { a, b, opts: order.map(i => opts[i]), right: order.indexOf(0) };
+    const kinds = (set.kinds && set.kinds.length ? set.kinds : G_KINDS.slice(0, 11).map(x => x[0])).filter(k => G_KINDS.some(x => x[0] === k));
+    const qs = []; let order = [];
+    for (let i = 0; i < Math.max(1, +set.n || 1); i++){
+      if (!order.length) order = shuffle(kinds, r);
+      const q = gMake(order.shift(), r, set.diff); q.dir = set.dir === 'mix' ? (r() < .5 ? 'f2g' : 'g2f') : set.dir; qs.push(q);
+    }
+    return { qs, i: 0, qs0: now() + 800, rv: false };
   },
-  autoAll: true,
-  hostView(el, c, first){
-    if (!first) return;
-    const d = c.data;
-    el.innerHTML = `<div class="card center"><div class="huge" style="font-size:3.4em">${linearTxt(d.a, d.b)}</div></div>
-      <div class="gopts" style="margin-top:12px;max-width:1100px;grid-template-columns:repeat(4,1fr)">${d.opts.map((o, i) => `<div class="gopt"><span class="lab">${'ABCD'[i]}</span>${graphSVG(o[0], o[1])}</div>`).join('')}</div>`;
+  countText(c){ const ps = activePlayers(), d = c.data; return `응답 ${ps.filter(p => c.ans[p.pid]?.['q' + d.i]).length} / ${ps.length}`; },
+  hostTick(c){
+    const d = c.data; if (d.rv) return; const q = d.qs[d.i];
+    const ps = activePlayers(), all = ps.length > 0 && ps.every(p => c.ans[p.pid]?.['q' + d.i]), up = now() > d.qs0 + gQtime(c, q) * 1000;
+    if (up || all){ if (!S._rvAt) S._rvAt = now(); else if (up || now() - S._rvAt > 2000){ S._rvAt = 0; setData({ rv: true }); } } else S._rvAt = 0;
   },
-  playerView(el, c, first){
-    const d = c.data, my = c.myAns?.c;
-    el.innerHTML = `<div class="card center"><div class="big" style="font-size:2.4em">${linearTxt(d.a, d.b)}</div><div class="muted">${my === undefined ? '알맞은 그래프를 고르세요 (기회 한 번!)' : '제출 완료! 결과를 기다려요'}</div></div>
-      <div class="gopts" style="margin-top:10px">${d.opts.map((o, i) => `<div class="gopt ${my === i ? 'sel' : ''}" data-i="${i}"><span class="lab">${'ABCD'[i]}</span>${graphSVG(o[0], o[1])}</div>`).join('')}</div>`;
-    if (my === undefined) $$('[data-i]', el).forEach(x => x.onclick = () => submitAns({ c: +x.dataset.i }));
+  tickUI(el, c){
+    const d = c.data, t = el && $('#gtm', el); if (!t) return;
+    t.textContent = d.rv ? '' : '⏱ ' + Math.max(0, Math.ceil((d.qs0 + gQtime(c, d.qs[d.i]) * 1000 - now()) / 1000)) + '초';
+  },
+  hostTickView(el, c){ this.tickUI(el, c); },
+  playerTick(el, c){ this.tickUI(el, c); },
+  /* 문제 화면 (교사·학생 공통) */
+  qHTML(c, q, my, host){
+    const d = c.data, rv = d.rv, L = rv ? gAns(c, d.i) : [], cnt = [0, 1, 2, 3].map(i => L.filter(a => a.c === i).length), tot = Math.max(1, L.length);
+    const cls = i => 'gopt' + (rv && i === q.right ? ' right' : '') + (rv && my === i && i !== q.right ? ' wrong' : '') + (!rv && my === i ? ' sel' : '');
+    const bar = i => rv ? `<div class="gbar"><span style="width:${cnt[i] / tot * 100}%"></span><b>${cnt[i]}명</b></div>` : '';
+    const cols = host ? 'grid-template-columns:repeat(4,1fr);max-width:1150px' : '';
+    if (q.dir === 'f2g'){
+      return `<div class="center fx" style="font-size:${host ? 3 : 2.1}em;margin:6px 0">${gTex(q.spec)}</div>
+        <div class="gopts" style="${cols}">${q.opts.map((o, i) => `<div class="${cls(i)}" data-i="${i}"><span class="lab">${'ABCD'[i]}</span>${plotSVG(o, q.win, { note: rv && i === q.right })}${bar(i)}</div>`).join('')}</div>`;
+    }
+    return `<div class="gbig">${plotSVG(q.spec, q.win, { note: rv })}</div>
+      <div class="gopts" style="${cols}">${q.opts.map((o, i) => `<div class="${cls(i)} fopt" data-i="${i}"><span class="lab">${'ABCD'[i]}</span><div class="fx">${gTex(o)}</div>${bar(i)}</div>`).join('')}</div>`;
+  },
+  hostView(el, c){
+    const d = c.data, q = d.qs[d.i], key = `${c.g.rk}|${d.i}|${d.rv}`;
+    if (el.dataset.k !== key){
+      el.dataset.k = key;
+      let body = '';
+      if (d.rv){
+        const L = gAns(c, d.i).filter(a => a.c === q.right).sort((a, b) => a.t - b.t), n = gAns(c, d.i).length;
+        body = `<div class="card center" style="margin-top:10px;background:#eafff7"><div class="big">정답 ${'ABCD'[q.right]} · 맞힌 학생 ${L.length} / ${n}명</div><div style="font-size:19px;margin-top:6px">💡 ${gNote(q.spec).txt}</div></div>
+          <div class="card" style="margin-top:10px"><b>가장 빨리 맞힌 학생</b><table class="lb">${L.slice(0, 8).map((a, i) => `<tr><td>${i < 3 ? MEDAL[i] : i + 1}</td><td>${esc(nm(a.pid))}</td><td class="n muted">${((a.t - d.qs0) / 1000).toFixed(1)}초</td></tr>`).join('') || '<tr><td class="muted">맞힌 학생이 없어요</td></tr>'}</table></div>
+          <div class="center" style="margin-top:12px">${d.i < d.qs.length - 1 ? `<button class="bigbtn blue" id="gnq">다음 문제 ▶</button>` : `<button class="bigbtn green" id="gfq">🏆 최종 결과</button>`}</div>`;
+      } else body = `<div class="center" style="margin-top:12px"><button class="ghost" id="grv">정답 공개</button></div>`;
+      el.innerHTML = `<div class="card"><div class="row"><span class="pill">문제 ${d.i + 1} / ${d.qs.length}</span><span class="pill b">${gKindName(q.kind)}</span><span class="pill">${q.dir === 'f2g' ? '식 → 그래프' : '그래프 → 식'}</span><span class="timer" id="gtm"></span></div>
+        <div class="center muted" style="margin-top:4px">${q.dir === 'f2g' ? '이 식의 그래프는?' : '이 그래프의 식은?'}</div>${this.qHTML(c, q, undefined, true)}</div>${body}`;
+      const rv = $('#grv', el); if (rv) rv.onclick = () => setData({ rv: true });
+      const nq = $('#gnq', el); if (nq) nq.onclick = () => setData({ i: d.i + 1, qs0: now() + 500, rv: false });
+      const fq = $('#gfq', el); if (fq) fq.onclick = () => finishRound();
+    }
+    this.tickUI(el, c);
+  },
+  playerView(el, c){
+    const d = c.data, q = d.qs[d.i], my = c.myAns?.['q' + d.i]?.c, key = `${c.g.rk}|${d.i}|${d.rv}|${my}`;
+    if (el.dataset.k !== key){
+      el.dataset.k = key;
+      let msg;
+      if (d.rv) msg = my === undefined ? '<span class="bad">제출하지 않았어요</span>' : my === q.right ? '<span class="ok big">⭕ 정답!</span>' : `<span class="bad big">❌ 정답은 ${'ABCD'[q.right]}</span>`;
+      else msg = my === undefined ? (q.dir === 'f2g' ? '알맞은 그래프를 고르세요 (기회 한 번!)' : '알맞은 식을 고르세요 (기회 한 번!)') : '제출 완료! 정답 공개를 기다려요';
+      el.innerHTML = `<div class="center muted">문제 ${d.i + 1} / ${d.qs.length} · ${gKindName(q.kind)} <span class="timer" id="gtm"></span></div>
+        <div class="card" style="margin-top:6px"><div class="center">${msg}</div>${this.qHTML(c, q, my, false)}
+        ${d.rv ? `<div class="center" style="margin-top:8px">💡 ${gNote(q.spec).txt}</div><p class="muted center">다음 문제를 기다려요</p>` : ''}
+        ${IS_TST && !d.rv ? `<div class="center"><span class="tstans">🧪 테스트용 정답: ${'ABCD'[q.right]}</span></div>` : ''}</div>`;
+      if (!d.rv && my === undefined) $$('[data-i]', el).forEach(x => x.onclick = () => roomRef(`answers/r${c.g.rk}/${S.pid}/q${d.i}`).set({ c: +x.dataset.i, t: now() }));
+    }
+    this.tickUI(el, c);
   },
   finish(c){
-    const ok = ansList(c).filter(a => a.c === c.data.right);
-    const { pts } = rankPts(ok, a => a.t);
-    return { pts, info: { ok: ok.length, n: ansList(c).length } };
+    const d = c.data, n = d.i + 1, tot = {}, any = new Set();
+    for (let i = 0; i < n; i++){
+      const all = gAns(c, i); all.forEach(a => any.add(a.pid));
+      const { pts } = rankPts(all.filter(a => a.c === d.qs[i].right), a => a.t);
+      for (const [p, v] of Object.entries(pts)) tot[p] = (tot[p] || 0) + v;
+    }
+    const pts = {}; for (const p of any) pts[p] = n > 1 ? Math.max(1, Math.round((tot[p] || 0) / n)) : (tot[p] || 0);
+    return { pts, info: {} };
   },
   hostResult(el, c){
-    const d = c.data, info = c.g.result.info || {};
-    el.innerHTML = `<div class="card center"><div class="big">${linearTxt(d.a, d.b)} → 정답 ${'ABCD'[d.right]}</div><div class="muted">정답 ${info.ok} / ${info.n}명</div>
-    <p class="muted">기울기 ${fracTxt(d.a)} : x가 1 늘 때 y가 ${fracTxt(d.a)}만큼 ${d.a > 0 ? '늘어요 (오른쪽 위로)' : '줄어요 (오른쪽 아래로)'} · y절편 ${d.b} : (0, ${d.b})를 지나요</p></div>
-    <div class="gopts" style="margin-top:12px;max-width:1100px;grid-template-columns:repeat(4,1fr)">${d.opts.map((o, i) => `<div class="gopt ${i === d.right ? 'right' : ''}"><span class="lab">${'ABCD'[i]}</span>${graphSVG(o[0], o[1])}<div class="center muted">${linearTxt(o[0], o[1])}</div></div>`).join('')}</div>`;
+    const d = c.data, n = d.i + 1;
+    const rows = d.qs.slice(0, n).map((q, i) => { const all = gAns(c, i), ok = all.filter(a => a.c === q.right).sort((a, b) => a.t - b.t);
+      return `<tr><td>${i + 1}</td><td>${gKindName(q.kind)}</td><td class="fx" style="font-size:17px">${gTex(q.spec)}</td><td class="n">${all.length ? Math.round(ok.length / all.length * 100) + '%' : '-'}</td><td>${ok[0] ? esc(nm(ok[0].pid)) : '-'}</td></tr>`; }).join('');
+    el.innerHTML = `<div class="card"><b>문제별 결과</b><table class="lb"><tr><th>#</th><th>종류</th><th>정답 식</th><th>정답률</th><th>가장 빠른 학생</th></tr>${rows}</table>
+      ${n > 1 ? `<p class="muted">점수: 문제마다 맞힌 학생끼리 빠른 순서로 순위 점수(1등 10점 …)를 더한 뒤 문제 수(${n})로 나눠 최대 10점 · 한 번이라도 참여하면 최소 1점</p>` : ''}</div>`;
   }
 });
 
@@ -1737,7 +2020,12 @@ const BOTS = {
     roomRef(`answers/r${c.g.rk}/${pid}/q${d.i}`).set({ v: q.kind === 'length' ? Math.round(v * 10) / 10 : Math.max(0, Math.round(v)), t: now() });
   },
   bingo(c, pid, st){ if (!c.ans[pid] && c.data.k >= 9 + Math.floor((1 - st.skill) * 12) && due(st, 'b', 1, 6)) bAns(c, pid, { w: ri(Math.random, 0, 2) }); },
-  graph(c, pid, st){ if (due(st, 's', 2, 10)) bAns(c, pid, { c: Math.random() < st.skill ? c.data.right : ri(Math.random, 0, 3) }); },
+  graph(c, pid, st){
+    const d = c.data; if (d.rv || c.ans[pid]?.['q' + d.i]) return; const q = d.qs[d.i];
+    if (!due(st, 'q' + d.i, 2, Math.max(3, Math.min(14, gQtime(c, q) - 2)))) return;
+    const ok = Math.random() < Math.min(.97, st.skill * 1.1) * q.bot;
+    roomRef(`answers/r${c.g.rk}/${pid}/q${d.i}`).set({ c: ok ? q.right : pick(Math.random, [0, 1, 2, 3].filter(i => i !== q.right)), t: now() });
+  },
   stack(c, pid, st){ if (due(st, 's', 4, 20)){ const a = c.data.ans; bAns(c, pid, { v: Math.random() < st.skill ? a : a + rpick([-2, -1, 1, 2]) }); } },
   clap(c, pid, st){
     const n = +c.set.n; if (c.ans[pid] || clapIdx(c) < n || !due(st, 'c', 0.3, 2)) return;
@@ -1801,6 +2089,12 @@ function makePairs(def, set, r){
     pairOf[a] = key; if (b !== 'AI') pairOf[b] = key;
   }
   return { pairs, pairOf };
+}
+function checksHTML(s, c){
+  const box = ([v, l]) => `<label class="ucheck"><input type="checkbox" data-ck="${s.k}" value="${v}" ${(c.set[s.k] || []).includes(v) ? 'checked' : ''}>${l}</label>`;
+  if (!s.opts.some(o => o[2])) return `<div class="chips">${s.opts.map(box).join('')}</div>`;
+  const groups = []; for (const o of s.opts){ let g = groups.find(x => x[0] === o[2]); if (!g) groups.push(g = [o[2], []]); g[1].push(o); }
+  return groups.map(([g, os]) => `<div class="ckg"><b>${g}</b><div class="chips">${os.map(box).join('')}</div></div>`).join('');
 }
 function pickGame(id){
   const def = GDEF[id], set = {};
@@ -2102,7 +2396,7 @@ function hostSetup(main, c, first){
   main.innerHTML = `<div class="card" style="max-width:760px;margin:0 auto">
     <div class="row"><span style="font-size:50px">${def.icon}</span><div><div class="big">${def.no}. ${def.name}</div><span class="pill ${def.type === 'pair' ? 'b' : ''}">${def.type === 'pair' ? '1:1 짝 게임 (자동으로 짝을 지어요)' : '반 전체가 함께'}</span></div></div>
     <p style="font-size:20px">${def.desc}</p><p>📚 <b>배우는 것:</b> ${def.learn}</p>
-    <div class="col" style="margin:14px 0">${(def.settings || []).map(s => s.type === 'checks' ? `<div><div style="margin-bottom:6px">${s.label}</div><div class="chips">${s.opts.map(([v, l]) => `<label class="ucheck"><input type="checkbox" data-ck="${s.k}" value="${v}" ${(c.set[s.k] || []).includes(v) ? 'checked' : ''}>${l}</label>`).join('')}</div><div style="margin-top:6px"><button class="ghost sm" data-ckall="${s.k}">모두 선택</button> <button class="ghost sm" data-cknone="${s.k}">모두 해제</button></div></div>` : s.type === 'units' ? `<div><div style="margin-bottom:6px">${s.label}</div><div class="chips">${QU.map(u => `<label class="ucheck"><input type="checkbox" data-u="${u.k}" ${(c.set.units || []).includes(u.k) ? 'checked' : ''}>${u.n}</label>`).join('')}</div><div style="margin-top:6px"><button class="ghost sm" id="uall">모두 선택</button> <button class="ghost sm" id="unone">모두 해제</button></div></div>` : s.type === 'text' ? `<div><div style="margin-bottom:6px">${s.label}</div><textarea data-k="${s.k}" placeholder="예) 12와 18의 최대공약수는? | 6 | 12=2²×3, 18=2×3²">${esc(c.set[s.k] || '')}</textarea></div>` : `<label class="row"><span style="width:220px">${s.label}</span>${s.type === 'sel' ? `<select data-k="${s.k}">${s.opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(c.set[s.k]) ? 'selected' : ''}>${l}</option>`).join('')}</select>` : `<input data-k="${s.k}" type="number" step="any" min="${s.min}" max="${s.max}" value="${c.set[s.k]}" style="width:120px">`}</label>`).join('')}</div>
+    <div class="col" style="margin:14px 0">${(def.settings || []).map(s => s.type === 'checks' ? `<div><div style="margin-bottom:6px">${s.label}</div>${checksHTML(s, c)}<div style="margin-top:6px"><button class="ghost sm" data-ckall="${s.k}">모두 선택</button> <button class="ghost sm" data-cknone="${s.k}">모두 해제</button></div></div>` : s.type === 'units' ? `<div><div style="margin-bottom:6px">${s.label}</div><div class="chips">${QU.map(u => `<label class="ucheck"><input type="checkbox" data-u="${u.k}" ${(c.set.units || []).includes(u.k) ? 'checked' : ''}>${u.n}</label>`).join('')}</div><div style="margin-top:6px"><button class="ghost sm" id="uall">모두 선택</button> <button class="ghost sm" id="unone">모두 해제</button></div></div>` : s.type === 'text' ? `<div><div style="margin-bottom:6px">${s.label}</div><textarea data-k="${s.k}" placeholder="예) 12와 18의 최대공약수는? | 6 | 12=2²×3, 18=2×3²">${esc(c.set[s.k] || '')}</textarea></div>` : `<label class="row"><span style="width:220px">${s.label}</span>${s.type === 'sel' ? `<select data-k="${s.k}">${s.opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(c.set[s.k]) ? 'selected' : ''}>${l}</option>`).join('')}</select>` : `<input data-k="${s.k}" type="number" step="any" min="${s.min}" max="${s.max}" value="${c.set[s.k]}" style="width:120px">`}</label>`).join('')}</div>
     <div class="row"><button class="bigbtn green" id="st">▶ 시작</button><button class="ghost" id="bk">← 게임 목록</button></div></div>`;
   $('#bk', main).onclick = backToLobby;
   $$('[data-ckall]', main).forEach(b => b.onclick = () => $$(`[data-ck="${b.dataset.ckall}"]`, main).forEach(x => x.checked = true));
